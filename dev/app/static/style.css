@@ -191,6 +191,8 @@ main {
 /* ---------- 연결 끊김 안내 ---------- */
 .offline-banner {
   display: none;
+  width: min(100%, 760px);   /* 한 줄이 너무 길어지지 않게 */
+  justify-self: center;
   padding: 16px 20px;
   border: 1px solid var(--hairline);
   border-radius: var(--rounded-lg);
@@ -249,11 +251,13 @@ main {
   font: 500 14px/1 var(--font-body);
 }
 
+/* 로봇이 지금 하는 일을 말하는 한 문장. 이 화면에서 가장 크고 눈에 띄는 요소는 이것 하나다 */
 .message {
   margin: 8px 0 0;
   font: 500 30px/1.2 var(--font-display);
   color: var(--ink);
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .next-action {
@@ -263,20 +267,21 @@ main {
 }
 
 /* ---------- 진행 ---------- */
+/* 숫자 셋은 상자에 담지 않고 실선 한 줄로만 나눈다 (상자 세 개가 늘어서면 흔한 대시보드처럼 보인다) */
 .counts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
   width: 100%;
   margin-top: 16px;
 }
 
 .count {
   min-width: 0;
-  padding: 12px 4px;
-  border-radius: var(--rounded-lg);
-  background: var(--surface-soft);
+  padding: 8px 4px;
+  border-left: 1px solid var(--hairline);
 }
+
+.count:first-child { border-left: 0; }
 
 .count b {
   display: block;
@@ -326,9 +331,22 @@ main {
   padding: 24px 20px;
 }
 
+/* 움직임은 이 한 번뿐: 로봇이 멈추거나 연결이 끊겨 상태 칸이 뒤집힐 때 (눈길을 끌어야 하는 순간) */
+.status { transition: background-color .3s ease, color .3s ease; }
+
 /* ---------- 조작 ---------- */
 .actions { display: grid; gap: 12px; align-self: start; }
-.actions h2 { margin: 0; }
+
+/* '정리하기' 꼬리표는 버튼이 스스로 말하므로 화면에서는 숨기고 읽어 주는 기기에만 남긴다 */
+.actions h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
 
 .controls {
   display: grid;
@@ -849,6 +867,7 @@ table.bins tr:last-child td { border-bottom: none; }
   main > .cams { grid-column: 1; max-width: none; margin: 0; }
   main > .overview { grid-column: 2; grid-template-columns: 1fr; }
   main > .notis-card { grid-column: 1 / -1; }
+  .message { font-size: 36px; line-height: 1.15; }
   /* 설정은 질문·답 목록처럼 한 열(720px)로 유지한다 */
   .settings-page main { max-width: 720px; grid-template-columns: 1fr; }
 }

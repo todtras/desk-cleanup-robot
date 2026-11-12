@@ -210,7 +210,7 @@ function startMain() {
       const time = document.createElement("time");
       time.textContent = n.time || "";
       const text = document.createElement("span");
-      const label = n.level === "error" ? "오류 · " : n.level === "warn" ? "주의 · " : "";
+      const label = n.level === "error" ? "오류: " : n.level === "warn" ? "주의: " : "";
       text.textContent = label + readable(n.text);
       li.append(time, text);
       fragment.append(li);
@@ -226,13 +226,13 @@ function startMain() {
     const important = newest.filter(n => ["warn", "error"].includes(n.level));
     important.sort((a, b) => Number(b.level === "error") - Number(a.level === "error"));
     el("important-notis").hidden = !important.length;
-    el("important-summary").textContent = `주의·오류 ${important.length}개 확인 (이전 알림 포함)`;
+    el("important-summary").textContent = `주의와 오류 알림 ${important.length}개 (이전 알림 포함)`;
     notificationList(el("important-list"), important);
     el("important-preview").hidden = !important.length;
     el("important-preview").textContent = important.length
-      ? `받은 ${important[0].level === "error" ? "오류" : "주의"} · ${important[0].time || ""} ${readable(important[0].text)}` : "";
-    el("notis-caption").textContent = !newest.length ? "아직 알림이 없어요."
-      : `받은 알림 ${newest.length}개 중 ${showAll ? newest.length : Math.min(8, newest.length)}개 · 최근 순`;
+      ? `${important[0].time || ""} ${important[0].level === "error" ? "오류" : "주의"}: ${readable(important[0].text)}`.trim() : "";
+    el("notis-caption").textContent = !newest.length ? "아직 알림이 없어요. 정리를 시작하면 로봇이 하는 일이 여기에 쌓여요."
+      : `최근 알림 ${showAll ? newest.length : Math.min(8, newest.length)}개 (전체 ${newest.length}개)`;
     el("notis-toggle").hidden = newest.length <= 8;
     el("notis-toggle").textContent = showAll ? "최근 8개만 보기" : `전체 ${newest.length}개 보기`;
     el("notis-toggle").setAttribute("aria-expanded", String(showAll));
@@ -287,12 +287,12 @@ function startMain() {
     el("progress").setAttribute("aria-valuetext", `${p.done}개 정리 완료, ${p.failed}개 직접 정리, ${p.remaining}개 정리할 물건`);
     el("progress-note").textContent = !total ? "정리를 시작하면 물건 수를 알려 드려요."
       : s.state === "idle" ? "중지하기 전의 결과예요. 새로 시작하면 다시 셉니다."
-      : s.state === "done" ? `이번 정리 결과 · 총 ${total}개 중 ${p.done}개 완료`
-      : `이번 정리 · 총 ${total}개 / ‘직접 정리’는 로봇이 남겨 둔 물건이에요.`;
+      : s.state === "done" ? `이번에 ${total}개 중 ${p.done}개를 정리했어요.`
+      : `이번에 정리할 물건은 ${total}개예요. ‘직접 정리’는 로봇이 남겨 둔 물건이에요.`;
     el("controls-hint").textContent = s.state === "estop"
       ? "‘정리 시작’을 누르면 주변이 안전한지 한 번 더 확인해요."
       : "일시정지는 지금 물건까지 마친 뒤 멈춰요. 중지는 물건을 놓고 처음 자세로 돌아가요.";
-    el("emergency-hint").textContent = s.state === "estop" ? "비상정지됨 · 다시 시작하기 전에 주변을 확인하세요" : "위험하면 바로 누르세요";
+    el("emergency-hint").textContent = s.state === "estop" ? "비상정지 상태예요. 다시 시작하기 전에 주변을 확인하세요" : "위험하면 바로 누르세요";
     if (!["estop"].includes(s.state) && el("ask").open) el("ask").close();
     renderWaiting(s);
     applyButtons();
@@ -329,7 +329,7 @@ function startMain() {
     el("controls-hint").textContent = "자동으로 다시 연결하고 있어요.";
     el("emergency-hint").textContent = "연결이 끊겨 비상정지도 보낼 수 없어요";
     el("ask").close();
-    for (const cam of Object.keys(cams)) dropStream(cam, "연결 끊김 · 지금 영상을 볼 수 없어요.");
+    for (const cam of Object.keys(cams)) dropStream(cam, "연결이 끊겨 영상을 볼 수 없어요.");
     applyButtons();
   }
 
@@ -386,13 +386,13 @@ function startMain() {
   for (const name of ["pause", "resume", "stop", "estop"]) el(name).onclick = () => run(name);
   el("start").onclick = async () => {
     if (lastStatus?.state === "estop") {
-      const yes = await ask("다시 정리할까요?", "로봇 팔이 다시 움직여요. 주변에 사람이나 장애물이 없는지, 들고 있던 물건은 안전하게 놓았는지 확인해 주세요.", "주변 확인했어요 · 시작");
+      const yes = await ask("다시 정리할까요?", "로봇 팔이 다시 움직여요. 주변에 사람이나 장애물이 없는지, 들고 있던 물건은 안전하게 놓았는지 확인해 주세요.", "정리 시작");
       if (!yes || !connected || lastStatus?.state !== "estop") return;
     }
     run("start");
   };
   el("release").onclick = async () => {
-    const yes = await ask("물건을 놓을까요?", "팔은 움직이지 않고 손만 열려요. 들고 있는 물건이 그 자리에서 떨어져요. 아래에 손이나 깨질 물건이 없는지 확인해 주세요.", "아래 확인했어요 · 놓기");
+    const yes = await ask("물건을 놓을까요?", "팔은 움직이지 않고 손만 열려요. 들고 있는 물건이 그 자리에서 떨어져요. 아래에 손이나 깨질 물건이 없는지 확인해 주세요.", "물건 놓기");
     if (yes && connected && lastStatus?.state === "estop") run("release");
   };
 
@@ -450,7 +450,7 @@ function startSettings() {
     el("estop").disabled = !connected || estopping || !STATES[state]?.buttons.includes("estop");
     if (state === "estop") { estopRequested = 0; estopError = ""; }
     el("emergency-hint").textContent = !connected ? "연결을 확인해야 비상정지를 보낼 수 있어요"
-      : state === "estop" ? "비상정지됨 · 물건 놓기와 재시작은 정리 화면에서 해 주세요"
+      : state === "estop" ? "비상정지 상태예요. 물건 놓기와 재시작은 정리 화면에서 해 주세요"
       : estopError ? estopError
       : estopRequested ? (Date.now() - estopRequested > 4000 ? "비상정지를 요청했지만 멈춤을 확인하지 못했어요" : "비상정지를 요청했어요. 멈춘 상태를 확인할게요.")
       : "설정 중에도 위험하면 바로 누르세요";

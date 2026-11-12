@@ -173,14 +173,31 @@ function startMain() {
     for (const cam of Object.keys(cams)) dropStream(cam, "영상을 연결하고 있어요.");
   });
 
+  /* 서버가 받아들였지만 아직 멈추지 못한 요청. 일시정지는 지금 물건을 마칠 때까지(길면 20초),
+   * 중지는 지금 동작을 마칠 때까지(길면 4초) 걸린다. 그동안 같은 버튼을 또 누르지 않게 잠그고
+   * '멈추는 중…'으로 바꿔 요청이 들어갔다는 걸 보여 준다 */
+  function pendingName() {
+    if (!waiting?.accepted || waiting.timedOut) return null;
+    if (waiting.name === "pause" && lastStatus?.state === "cleaning") return "pause";
+    if (waiting.name === "stop" && lastStatus?.state !== "idle") return "stop";
+    if (waiting.name === "estop" && lastStatus?.state !== "estop") return "estop";
+    return null;
+  }
+
   function applyButtons() {
     const allowed = lastStatus && STATES[lastStatus.state]?.buttons || [];
+    const pending = pendingName();
     for (const name of ALL_BUTTONS) {
       // 다른 요청을 보내는 동안에도 비상정지는 바로 보낼 수 있다.
       const busy = request && (name !== "estop" || request.name === "estop");
-      el(name).disabled = !connected || !allowed.includes(name) || !!busy;
+      // 서버의 명령 칸은 하나라, 중지·비상정지가 멈추기를 기다리는 동안 일시정지를 보내면 그 명령이
+      // 덮여 멈추지 않는다. 그동안은 일시정지(와 중지)를 잠근다. 비상정지는 언제나 보낼 수 있다
+      const overridden = (pending === "stop" && name === "pause") || (pending === "estop" && ["pause", "stop"].includes(name));
+      el(name).disabled = !connected || !allowed.includes(name) || !!busy || (name === pending && name !== "estop") || overridden;
       if (name === "release") el(name).hidden = !connected || !allowed.includes(name);
     }
+    el("pause").textContent = pending === "pause" ? "멈추는 중…" : "일시정지";
+    el("stop").textContent = pending === "stop" ? "멈추는 중…" : "중지";
   }
 
   function drawBoxes(s) {
@@ -249,8 +266,13 @@ function startMain() {
     }
     if (waiting.name === "pause") {
       if (s.state !== "cleaning") { waiting = null; feedback(); }
-      else feedback("일시정지를 요청했어요. 지금 물건까지 정리하고 멈출게요. 아직 움직이고 있어요.");
-    } else if (Date.now() - waiting.at > 4000) {
+      else feedback("일시정지를 받았어요. 지금 물건까지 정리하고 멈춰요. 바로 멈춰야 하면 ‘중지’를 누르세요.");
+      return;
+    }
+    // 중지는 지금 동작(옮기기·돌아오기)을 마친 뒤 멈추므로 4초쯤 걸릴 수 있다. 그 안에는 경고하지 않는다
+    const limit = waiting.name === "stop" ? 8000 : 4000;
+    if (Date.now() - waiting.at > limit && !waiting.timedOut) {
+      waiting.timedOut = true;
       const action = waiting.name === "estop" ? "비상정지" : "동작";
       feedback(`${action} 요청은 보냈지만 바뀐 상태를 확인하지 못했어요. 로봇에 가까이 가지 말고 현재 상태를 확인해 주세요.`, true);
     }
@@ -258,6 +280,7 @@ function startMain() {
 
   function render(s) {
     lastStatus = s;
+    renderWaiting(s);
     const info = STATES[s.state] || STATES.error;
     const known = !!STATES[s.state];
     document.documentElement.style.setProperty("--state", `var(${info.color})`);
@@ -280,6 +303,18 @@ function startMain() {
     el("step").textContent = STEPS[s.step] || "";
     el("attempt").hidden = s.state !== "cleaning" || !(s.current?.attempt > 1);
     el("attempt").textContent = s.current?.attempt > 1 ? `${s.current.attempt}번째 시도` : "";
+    // 중지·비상정지를 받아들인 뒤 멈추기까지의 몇 초 동안은 서버가 다음 물건을 '찾았어요'라고
+    // 보내도 그대로 보여 주지 않는다. 사용자가 누른 건 멈추기다
+    const stopping = pendingName() === "stop" ||
+      (waiting?.accepted && !waiting.timedOut && waiting.name === "estop" && s.state !== "estop");
+    if (stopping) {
+      el("message").textContent = "멈추는 중이에요";
+      el("next-action").textContent = waiting.name === "estop"
+        ? "그 자리에서 멈춰요. 로봇에 가까이 가지 마세요."
+        : "지금 동작을 마치고 처음 자세로 돌아가요.";
+      el("step").hidden = true;
+      el("attempt").hidden = true;
+    }
     for (const key of ["done", "failed", "remaining"]) el(key).textContent = known ? `${p[key]}개` : "—";
     const percent = total ? Math.round((p.done + p.failed) / total * 100) : 0;
     el("bar-fill").style.width = `${percent}%`;
@@ -294,7 +329,6 @@ function startMain() {
       : "일시정지는 지금 물건까지 마친 뒤 멈춰요. 중지는 물건을 놓고 처음 자세로 돌아가요.";
     el("emergency-hint").textContent = s.state === "estop" ? "비상정지 상태예요. 다시 시작하기 전에 주변을 확인하세요" : "위험하면 바로 누르세요";
     if (!["estop"].includes(s.state) && el("ask").open) el("ask").close();
-    renderWaiting(s);
     applyButtons();
     checkStreams();
     drawBoxes(s);

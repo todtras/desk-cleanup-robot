@@ -59,7 +59,8 @@ const postCommand = (name) => api("/api/" + name, { method: "POST" });
 
 /** window.confirm 대신 쓰는 확인 창.
  *  휴대폰에서 기본 confirm은 작고 글씨를 못 바꿔서 직접 만들었다 */
-function ask(title, text, okLabel = "확인") {
+// danger=false면 실행 버튼을 primary(검정)로 둔다. 되돌리기 어려운 실행(물건 놓기, 저장 안 하고 나가기)만 destructive
+function ask(title, text, okLabel = "확인", danger = true) {
   const dlg = document.getElementById("ask");
   if (!dlg || !dlg.showModal) return Promise.resolve(window.confirm(`${title}\n\n${text}`));
 
@@ -67,6 +68,8 @@ function ask(title, text, okLabel = "확인") {
   dlg.querySelector(".ask-text").textContent = text;
   const okBtn = dlg.querySelector(".ask-ok");
   okBtn.textContent = okLabel;
+  okBtn.classList.toggle("danger", danger);
+  okBtn.classList.toggle("primary", !danger);
 
   return new Promise((resolve) => {
     const done = (answer) => {
@@ -198,6 +201,11 @@ function startMain() {
     }
     el("pause").textContent = pending === "pause" ? "멈추는 중…" : "일시정지";
     el("stop").textContent = pending === "stop" ? "멈추는 중…" : "중지";
+    // 멈추기를 기다리는 버튼은 바쁨 표시(고리)를 단다. toggleAttribute는 값이 비어 aria-busy="true"가 아니다
+    for (const name of ["pause", "stop"]) {
+      if (pending === name) el(name).setAttribute("aria-busy", "true");
+      else el(name).removeAttribute("aria-busy");
+    }
   }
 
   function drawBoxes(s) {
@@ -420,7 +428,7 @@ function startMain() {
   for (const name of ["pause", "resume", "stop", "estop"]) el(name).onclick = () => run(name);
   el("start").onclick = async () => {
     if (lastStatus?.state === "estop") {
-      const yes = await ask("다시 정리할까요?", "로봇 팔이 다시 움직여요. 주변에 사람이나 장애물이 없는지, 들고 있던 물건은 안전하게 놓았는지 확인해 주세요.", "정리 시작");
+      const yes = await ask("다시 정리할까요?", "로봇 팔이 다시 움직여요. 주변에 사람이나 장애물이 없는지, 들고 있던 물건은 안전하게 놓았는지 확인해 주세요.", "정리 시작", false);
       if (!yes || !connected || lastStatus?.state !== "estop") return;
     }
     run("start");

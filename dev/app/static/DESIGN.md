@@ -36,7 +36,8 @@ CSS 변수 값과 디자인 기록(`docs/design/`)의 규칙, 각 컴포넌트�
 
 ## 이 화면의 설계 메모 (frontend-design 스킬로 점검한 것)
 
-- **대상과 할 일:** 책상 위 작은 로봇 팔이 펜·테이프·물병·지우개·종이를 집어 수거함에 넣는다. 쓰는 사람은 로봇을
+- **대상과 할 일:** 작업대 위 작은 로봇 팔이 사무용품(펜·테이프·물병·지우개·종이)과 공장 부품(짧은·중간·긴 계단 모양)을
+  집어 수거함에 넣는다(프로젝트 이름 "ACT 기반 웨어하우스 관리 시스템", 유스케이스 둘). 쓰는 사람은 로봇을
   모르는 사람이고, 옆에 서서 휴대폰으로 보거나 노트북으로 본다. 화면의 일은 둘뿐이다. 안전하게 시작하고 멈추기,
   로봇이 지금 뭘 하는지와 뭘 남겼는지 보기.
 - **눈에 띄는 요소는 하나:** 로봇이 지금 하는 일을 말하는 한 문장(`#message`, Display 3 = 30/29px, **보통 굵기**).
@@ -176,7 +177,8 @@ Lucide(neutral 테마의 아이콘 세트) 20px, 선 두께 2, `currentColor`. �
 | 알림 줄 · 수거함 표 | List/Item rows, Table | 줄 사이 1px `border`, 좌우 끝까지, 세로 여백 8 (`.notis li`, `table.bins`) |
 | 확인 창 | AlertDialog | surface 면, 모서리 12, `shadow-high`, 뒤 `overlay`; 좁으면 버튼 세로, 실행이 위 (`dialog.ask`) |
 | 설정 항목 | Field (label + supporting + 조작) | 항목 사이 1px `border`, 항목 안 간격 4·8 (`.field`) |
-| 정리할 물건 | CheckboxList | 줄 44px, 상자 20px `accent`, hover 덧칠 (`.check`) |
+| 정리할 물건 | CheckboxList, 묶음 제목은 Heading 5 | 줄 44px, 상자 20px `accent`, hover 덧칠; 묶음은 유스케이스별 (`.check-group`, `.check`) |
+| 집는 순서 | List/Item rows + IconButton | 줄 44px, 번호·이름·수거함, 위아래 chevron 버튼 44px, 꺼 둔 물건은 `text-disabled` (`.order`, `.icon-btn`) |
 | 속도 | SegmentedControl | 홈 `neutral` 10px, 여백 4, 고른 칸 surface 6px (`.radios`, `.radio`) |
 | 다시 시도 횟수 | Selector | 44px `neutral` 면, 오른쪽 chevron (`select`) |
 

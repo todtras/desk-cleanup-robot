@@ -887,6 +887,74 @@ dialog.ask .danger:focus-visible { outline-color: var(--color-error); }
 .check:has(input:disabled) { opacity: .5; cursor: default; }
 .check:has(input:disabled):hover { background: transparent; }
 
+/* 물건은 유스케이스별 두 묶음. 묶음 제목은 heading-5 (작고 굵은 진회색) */
+.check-groups { display: grid; gap: var(--spacing-3); }
+.check-group { display: grid; gap: var(--spacing-1); }
+
+.check-group h3 {
+  margin: 0;
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text-secondary);
+}
+
+/* 집는 순서 — 줄 목록(Item rows) + 위아래 아이콘 버튼(IconButton) */
+.order {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.order li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: var(--size-element-md);
+  padding: var(--spacing-1) 0;
+  border-top: var(--border-width) solid var(--color-border);
+}
+
+.order li:first-child { border-top: 0; }
+
+.order-num {
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.order-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-width: 0;
+  font-weight: var(--font-weight-medium);
+}
+
+.order-name small {
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-text-secondary);
+}
+
+/* 꺼 둔 물건은 회색. 순서는 남아 있어 켜면 그 자리로 돌아온다 */
+.order li.off .order-name, .order li.off .order-name small, .order li.off .order-num { color: var(--color-text-disabled); }
+
+.order-btns { display: flex; gap: var(--spacing-1); }
+
+.icon-btn {
+  --icon: var(--icon-chevron);
+  width: var(--size-element-md);
+  padding: 0;
+}
+
+.icon-btn.up::before { transform: rotate(180deg); }
+.order-reset { justify-self: start; margin-top: var(--spacing-1); }
+
 /* 속도 — SegmentedControl: 옅은 홈(radius-element) 안에 4px 여백, 고른 칸은 흰 면(radius-inner) */
 .radios {
   display: flex;
@@ -983,6 +1051,13 @@ table.bins th {
   line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
+}
+
+/* 표 안의 묶음 제목 줄 (heading-5) */
+table.bins tr.group th {
+  padding-top: var(--spacing-3);
+  border-top: var(--border-width) solid var(--color-border);
+  font-weight: var(--font-weight-semibold);
 }
 
 /* ---------- 작은 휴대폰 / 노트북 ---------- */

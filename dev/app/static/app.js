@@ -8,8 +8,17 @@
  */
 
 /* cleaner.py의 OBJECTS / BINS와 같아야 한다. 서버가 바뀌면 여기도 같이 고친다 */
-const OBJECTS = { tape: "테이프", bottle: "물병", pen: "펜", eraser: "지우개", paper: "종이" };
-const BINS = { tape: "사무용품", bottle: "쓰레기", pen: "필기구", eraser: "필기구", paper: "쓰레기" };
+const OBJECTS = { tape: "테이프", bottle: "물병", pen: "펜", eraser: "지우개", paper: "종이",
+                  stepS: "짧은 부품", stepM: "중간 부품", stepL: "긴 부품" };
+const BINS = { tape: "사무용품", bottle: "쓰레기", pen: "필기구", eraser: "필기구", paper: "쓰레기",
+               stepS: "부품 A", stepM: "부품 B", stepL: "부품 C" };
+// 유스케이스별 묶음 (11/13: 사무용품 정리 + 공장 부품 분류, doc/1113_수정요청.md)
+const GROUPS = [
+  { title: "사무용품 정리", objects: ["tape", "bottle", "pen", "eraser", "paper"] },
+  { title: "부품 분류", objects: ["stepS", "stepM", "stepL"] },
+];
+// 집는 순서 기본값: 키 큰 것부터 (물병 → 테이프 → 지우개 → 펜 → 종이). 부품은 팀장 기본값에 없어 사무용품 뒤에 짧은 것부터 둔다
+const DEFAULT_ORDER = ["bottle", "tape", "eraser", "pen", "paper", "stepS", "stepM", "stepL"];
 
 /* 인식 박스 좌표의 기준 크기. ui_pack 영상이 640x480이라 그 좌표로 온다.
  * 9주차에 진짜 카메라 해상도가 다르면 박스가 어긋나므로, 그때는 서버가 status에
@@ -458,19 +467,64 @@ function startSettings() {
   let saved = "";
   let dirty = false;
 
-  el("bins").innerHTML = Object.keys(OBJECTS).map(k => `<tr><td>${OBJECTS[k]}</td><td>${BINS[k]}</td></tr>`).join("");
-  el("objects").innerHTML = Object.keys(OBJECTS).map(k =>
-    `<label class="check"><input type="checkbox" name="obj" value="${k}" disabled><span>${OBJECTS[k]}</span><small>${BINS[k]}</small></label>`).join("");
+  // 물건과 수거함은 유스케이스별 두 묶음으로 보여 준다
+  el("bins").innerHTML = GROUPS.map(g => `<tr class="group"><th colspan="2" scope="colgroup">${g.title}</th></tr>` +
+    g.objects.map(k => `<tr><td>${OBJECTS[k]}</td><td>${BINS[k]}</td></tr>`).join("")).join("");
+  el("objects").innerHTML = GROUPS.map(g => `<div class="check-group"><h3>${g.title}</h3><div class="checks">` +
+    g.objects.map(k => `<label class="check"><input type="checkbox" name="obj" value="${k}" disabled><span>${OBJECTS[k]}</span><small>${BINS[k]}</small></label>`).join("") +
+    `</div></div>`).join("");
+
+  // 집는 순서 — 앞에 있는 물건부터. 서버가 준 목록에서 모르는 이름은 빼고, 빠진 물건은 기본 순서대로 뒤에 붙인다
+  let order = [...DEFAULT_ORDER];
+  function normalizeOrder(list) {
+    const known = Array.isArray(list) ? list.filter(k => OBJECTS[k]) : [];
+    return [...new Set([...known, ...DEFAULT_ORDER])];
+  }
+  function renderOrder() {
+    const on = {};
+    for (const box of form.querySelectorAll('input[name="obj"]')) on[box.value] = box.checked;
+    el("order").replaceChildren(...order.map((k, i) => {
+      const li = document.createElement("li");
+      li.dataset.obj = k;
+      li.className = on[k] ? "" : "off";
+      li.innerHTML = `<span class="order-num">${i + 1}</span>` +
+        `<span class="order-name">${OBJECTS[k]}<small>${on[k] ? BINS[k] : "꺼 둔 물건"}</small></span>` +
+        `<span class="order-btns">` +
+        `<button type="button" class="icon icon-btn up" aria-label="${OBJECTS[k]} 위로" data-edge="${i === 0 ? 1 : 0}"></button>` +
+        `<button type="button" class="icon icon-btn down" aria-label="${OBJECTS[k]} 아래로" data-edge="${i === order.length - 1 ? 1 : 0}"></button></span>`;
+      return li;
+    }));
+    lock();
+  }
+  function move(k, dir) {
+    const i = order.indexOf(k), j = i + dir;
+    if (i < 0 || j < 0 || j >= order.length) return;
+    [order[i], order[j]] = [order[j], order[i]];
+    renderOrder();
+    touched();
+    // 키보드로 옮기는 사람의 초점을 같은 물건에 남긴다. 끝에 닿아 꺼진 버튼이면 반대쪽 버튼으로
+    const li = el("order").querySelector(`li[data-obj="${k}"]`);
+    const same = li.querySelector(dir < 0 ? ".up" : ".down"), other = li.querySelector(dir < 0 ? ".down" : ".up");
+    (same.disabled ? other : same).focus();
+  }
+  el("order").addEventListener("click", event => {
+    const btn = event.target.closest("button");
+    if (!btn || btn.disabled) return;
+    move(btn.closest("li").dataset.obj, btn.classList.contains("up") ? -1 : 1);
+  });
+  el("order-reset").onclick = () => { order = [...DEFAULT_ORDER]; renderOrder(); touched(); };
 
   function fill(s) {
     for (const box of form.querySelectorAll('input[name="obj"]')) box.checked = !!s.objects?.[box.value];
     form.querySelector(`input[name="speed"][value="${s.speed === "slow" ? "slow" : "normal"}"]`).checked = true;
     el("retries").value = String(s.max_retries ?? 1);
+    order = normalizeOrder(s.order);
+    renderOrder();
   }
   function collect() {
     const objects = {};
     for (const box of form.querySelectorAll('input[name="obj"]')) objects[box.value] = box.checked;
-    return { objects, speed: form.querySelector('input[name="speed"]:checked')?.value || "normal", max_retries: Number(el("retries").value) };
+    return { objects, speed: form.querySelector('input[name="speed"]:checked')?.value || "normal", max_retries: Number(el("retries").value), order: [...order] };
   }
   function say(text, kind = "") {
     el("save-msg").textContent = text;
@@ -486,6 +540,7 @@ function startSettings() {
     el("locked").textContent = reason;
     el("locked").classList.toggle("show", !!reason);
     for (const input of form.querySelectorAll("input, select")) input.disabled = !!reason || saving;
+    for (const btn of form.querySelectorAll(".order button, #order-reset")) btn.disabled = !!reason || saving || btn.dataset.edge === "1";
     el("save").disabled = !!reason || saving || !dirty;
     el("save").textContent = saving ? "저장 중…" : "설정 저장";
     form.setAttribute("aria-busy", String(saving || !loaded));
@@ -497,11 +552,12 @@ function startSettings() {
       : estopRequested ? (Date.now() - estopRequested > 4000 ? "비상정지를 요청했지만 멈춤을 확인하지 못했어요" : "비상정지를 요청했어요. 멈춘 상태를 확인할게요.")
       : "설정 중에도 위험하면 바로 누르세요";
   }
-  form.addEventListener("change", () => {
+  function touched() {
     dirty = JSON.stringify(collect()) !== saved;
     say(dirty ? "아직 저장하지 않은 변경이 있어요." : "저장된 설정과 같아요.");
     lock();
-  });
+  }
+  form.addEventListener("change", () => { renderOrder(); touched(); });
 
   async function load() {
     if (loading || loaded) return;

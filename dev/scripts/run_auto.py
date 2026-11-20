@@ -744,13 +744,14 @@ def bg_fillers():
     return {True: bg_filler("part"), False: bg_filler("office")}
 
 
-def prepare_pick(robot, name, box, args, fits):
+def prepare_pick(robot, name, box, args, fits, pan_shift=0.0):
     """정책 실행 전 준비 (run_auto·웹 앱 공용). 물체별 접근 모드면 접근 자세로, 아니면 그리퍼를 시연 시작처럼 닫음.
-    반환: (접근했는지, 접근 자세 {관절.pos: 값} 또는 None)"""
+    pan_shift: 접근 자세 좌우에 더할 값 (강화학습 보정). 반환: (접근했는지, 접근 자세 {관절.pos: 값} 또는 None)"""
     on, _ = approach_opts(args, name)
     if on and name in fits and any(box):
         from approach_map import predict as approach_pose
         target = {f"{j}.pos": v for j, v in approach_pose(fits[name], ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)).items()}
+        target["shoulder_pan.pos"] += pan_shift
         target["gripper.pos"] = fits[name]["grip"]
         print("[접근] " + " ".join(f"{k.split('.')[0][:5]} {v:+.0f}" for k, v in target.items()) + " 으로 이동 후 ACT")
         approach_move(robot, target)
@@ -817,6 +818,8 @@ def main():
     ap.add_argument("--fps", type=float, default=FPS, help="정책 루프 속도. 낮추면 느리게 (시간도 그만큼 늘릴 것: --seconds)")
     ap.add_argument("--bin", action="store_true", help="쥐면 수거함까지 옮김. 없으면(측정) 쥐고 들어 올린 뒤 그 자리에서 놓고 home (수거함 이동은 웹 앱에서 확인 완료)")
     ap.add_argument("--collect", action="store_true", help="교정(i)·성공 시도 저장 모드. 맨 위 설명 참고")
+    ap.add_argument("--rl", choices=["train", "eval"], help="강화학습 A (rl_bandit.py): 위치별 Δpan·Δreach를 y/n 보상으로 학습(train) 또는 학습한 평균으로 측정(eval). "
+                    "상태 outputs/rl/<물체>.json, 기록 run_log_rl.csv. 성공 시도는 pick_<물체>_rl로 저장 (B 재학습용)")
     ap.add_argument("--knn", action="store_true", help="정책 대신 가장 가까운 시연 재생 (비교 기준). 맨 위 설명 참고")
     ap.add_argument("--knn_from", nargs="+", default=["v2", "demo"], choices=["v2", "demo"], help="--knn에 쓸 시연: v2(10/30), demo(11/6). 날짜별 차이 확인용")
     ap.add_argument("--approach", nargs="?", const="all", default="auto", choices=["auto", "all", "off"],
@@ -835,6 +838,8 @@ def main():
     if args.head_shift:
         HEAD_SHIFT = args.head_shift
         LOG = LOG.with_name(f"run_log_shift_{args.head_shift[0]:g}_{args.head_shift[1]:g}.csv")  # 기준 측정과 섞이지 않게
+    if args.rl:
+        LOG = LOG.with_name("run_log_rl.csv")  # 강화학습 시도는 측정 기록과 섞지 않음 (자세한 건 outputs/rl/<물체>_episodes.csv)
     if args.collect:
         LOG = COLLECT_LOG
     if args.knn:
@@ -891,7 +896,9 @@ def main():
     if args.collect:
         from lerobot.teleoperators import TeleoperatorConfig, make_teleoperator_from_config, so_leader  # noqa: F401
         teleop = make_teleoperator_from_config(draccus.decode(TeleoperatorConfig, cfg["teleop"]))
+    if args.collect or args.rl:  # 강화학습 중 성공 시도도 B(다시 학습)용으로 저장
         collector = Collector(features, robot.name, cfg["dataset"]["single_task"])
+    rl = {}  # 물체 → BanditPolicy (강화학습 A)
 
     robot.connect()
     if teleop:
@@ -928,10 +935,20 @@ def main():
                     pan, reach = 0.0, 0.0
                 print(f"\n{name} ({conf:.2f}, x={(box[0] + box[2]) // 2}, y={(box[1] + box[3]) // 2}) → act_pick_{name} {step} 실행, "
                       f"pan 보정 {pan:+.1f}도, 거리 보정 {reach:+.0f}px. 스페이스=지금 놓기, q=이번 시도 중단")
-                pre, ap_pose = prepare_pick(robot, name, box, args, approach)
+                rl_a = None
+                if args.rl and any(box):  # 강화학습 A: 위치 x에 따른 보정값 (학습이면 뽑기, 평가면 평균)
+                    from rl_bandit import BanditPolicy
+                    rl_pol = rl.setdefault(name, BanditPolicy(name))
+                    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+                    rl_a, rl_mu = rl_pol.sample(cx) if args.rl == "train" else (rl_pol.mean(cx), rl_pol.mean(cx))
+                    reach += rl_a[1]
+                    if not approach_opts(args, name)[0]:  # 접근 모드면 Δpan은 접근 자세에 더함 (좌우 묶기 중심도 같이 이동)
+                        pan += rl_a[0]
+                    print(f"[RL {args.rl}] Δpan {rl_a[0]:+.1f}도, Δreach {rl_a[1]:+.0f}px (평균 {rl_mu[0]:+.1f}, {rl_mu[1]:+.0f})")
+                pre, ap_pose = prepare_pick(robot, name, box, args, approach, pan_shift=rl_a[0] if rl_a is not None else 0.0)
                 t0 = time.perf_counter()
                 GRASP_POSE.clear()
-                rec = [] if args.collect else None
+                rec = [] if args.collect or args.rl else None
                 meta = run_meta(args, name)
                 if args.knn:
                     (dx, dy, repo, ep, actions), dist = nearest_demo(policies[name], box)
@@ -992,11 +1009,14 @@ def main():
                     log.writerow(row)
                     f.flush()
                     session.append((tag({"class": name, "step": step, "fix": fix, "fps": args.fps, "n_action_steps": opts_label(*run_opts(args, name))}), ok))
-                    if args.collect and ok == "y":
+                    if rl_a is not None:  # 보상 기록 (+ 학습이면 바로 갱신)
+                        rl_pol.record(cx, cy, rl_a, rl_mu, args.rl, ok == "y", reason)
+                        print(rl_pol.summary())
+                    if (args.collect or args.rl) and ok == "y":
                         if hold is None:
                             print("쥠 감지가 안 되어 저장 안 함 (시도가 언제 끝났는지 알 수 없음)")
                         elif input("깔끔한 성공인가요? 저장 Enter / 안 함 n: ").strip().lower() != "n":
-                            collector.save("success", name, rec)
+                            collector.save("success" if args.collect else "rl", name, rec)  # RL 성공은 pick_<물체>_rl (B 재학습용)
                     print(f"성공률  이번 실행: {fmt(rates(session))}  |  파일 전체: {fmt(file_rates())}")
                     if args.calib:
                         calib_input(name, step, box)

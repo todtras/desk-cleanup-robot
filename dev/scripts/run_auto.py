@@ -117,12 +117,13 @@ PART_POLICY = {"stepS": "step", "stepM": "step", "stepL": "step"}  # 계단 부�
 #  pf: 백그라운드 예측 (Prefetcher, 묶음 전환 섞기 포함)
 RUN_OPTS = {"office": {"steps": (60, 20), "grip": 1.0, "dps": 180.0, "bg": True, "pf": True},  # 11/20 펜·물병 비교 (전엔 60 30 20, 나머지 끔). 시연 속도가 부품보다 조금 빨라 상한 180
             "part": {"steps": (100, 20), "grip": 1.0, "dps": 150.0, "bg": True, "pf": True}}  # 11/20 P2: 백그라운드 예측이면 0.67초마다 다시 봐도 안 멈춤. 없이 100 50은 멈춘 뒤 따라잡으며 너무 뻗음
+CLASS_RUN_OPTS = {"tape": {"steps": (100, 20)}}  # 물체별 덮어쓰기. 테이프: 60이면 시작 대기를 예측해 출발 못 함, 100이면 출발 (11/20 오후)
 # 물체별 접근 모드 (coarse-to-fine) 기본값: 물체 → 접근 뒤 관절 이동량 제한 {관절: (아래, 위)} (접근 자세 기준 도, None = 제한 없음), None = 접근만.
 # 여기 없는 물체는 전체 ACT. 11/20 같은 자리 3곳: 종이 전체 ACT 1/3, 접근 1/3(양옆 바깥으로 빗나감), 접근 + 좌우 ±3 2/3 / 지우개 전체 ACT 1/3, 접근 2/3, 묶기 더하면 이상
 # 테이프: 오후에 출발을 못 하고 시작 자세로 돌아감 → 접근 모드(너무 앞으로 뻗음), + shoulder_lift +20 제한도 잘 안 돼서 전체 ACT로 되돌림 (11/20)
 CLASS_APPROACH = {"paper": {"shoulder_pan": (-3.0, 3.0)}, "eraser": None}
 EMPTY_GRIP = 2.5  # 그리퍼가 이보다 닫혀 있으면 빈손 (펜을 쥐어도 3.9). 그리퍼 다시 캘리브레이션하면 다시 볼 것
-EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4}
+EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4, "paper": 1.4}  # 종이: 시연에서 쥔 뒤 그리퍼 ≤2.5가 18% (v4 107개, 눌려서 납작) → 2.5면 쥐고도 빈손 판정 (11/20 뒷줄 x 328). 1.4 이하는 3%
 LIFT_EXTRA = {"stepS": 15, "stepM": 15, "stepL": 15}  # 쥔 뒤 어깨를 이만큼(도) 더 들어 올림. 부품 시연은 쥔 뒤 5도만 들어서(펜 15.5, 지우개 12) 정책도 거의 안 듦 (11/13)  # 얇은 부품은 쥐어도 1.7 (시연 45개 모두), 빈손 끝까지 닫으면 약 1
 LIFT_ACTIONS = 30  # 쥔 뒤 정책을 더 돌리는 스텝 수 (= 시연 1초 분량. 시연에서 쥔 직후 들어올리는 동작)
 SEND_HZ = 60  # 모터에 보내는 빈도 (텔레옵과 같게). 정책 스텝 사이는 시간 기준 직선 보간
@@ -247,6 +248,26 @@ def grasped(g, fps, preopened=False, empty=EMPTY_GRIP):
                     and g[-1] > empty)  # 끝까지 닫혔으면 빈손
     return False
 
+
+def missed(g, fps, preopened=False, empty=EMPTY_GRIP):
+    """'한 번 집으려다 놓침' 판단: 5 이상 열었다가 → 빈손 기준(empty) 이하로 닫힌 채 0.5초. grasped와 같은 '여는 동작' 기준.
+    강화학습에서 한 시도 = 집기 한 번으로 끊으려고 씀 (11/20: 놓친 뒤 20초 동안 다시 잡으려다 물체를 쳐 냄)"""
+    n = max(3, round(fps * 0.5))
+    if len(g) <= n or max(g[-n:]) > empty:
+        return False
+    if preopened:
+        return max(g[:-n]) - g[-1] > 5
+    lo = g[0]
+    for x in g[:-n]:
+        lo = min(lo, x)
+        if x - lo > 5:
+            return True
+    return False
+
+
+RL_SECONDS = 14  # 강화학습 한 시도 최대 시간(초): 테이프에 못 다가가고 집을락말락 반복하면 끊음 (11/20). 기록의 성공 시도는 복귀 포함 중앙 15.7초
+LIFT_CHECK_PX = 30  # 들어 올린 뒤 이 거리(px) 안에 같은 물체가 책상에 그대로 보이면 못 들었다고 봄
+RL_LIFT_DEG = 15  # 강화학습 판정용 고정 들기(도). 부품 LIFT_EXTRA와 같음
 
 MASK_PAD = 10  # 가릴 때 박스 바깥 여유(px). 그림자·박스 오차까지 덮게
 
@@ -397,7 +418,7 @@ class Prefetcher:
         return a
 
 
-def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, joint_hold=None):
+def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, joint_hold=None, one_try=False):
     """정책으로 seconds초 구동. 스페이스로 조기 종료. 물체를 쥐면 LIFT_ACTIONS만큼 더 돌려 들어올린 뒤 끝냄.
     반환: (눌린 키 ' '/'q'/None, 쥐었으면 그때 명령하던 그리퍼 값 아니면 None)
     poll_key: 키 입력 대신 쓸 함수 (웹 UI가 ' '/'q'를 넘김). ESTOP이 켜지면 바로 멈춤
@@ -480,6 +501,9 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
                 print("그리퍼를 다시 벌림 → 쥠 취소, 정책 계속")
             elif hold is not None:
                 hold, lift = act["gripper.pos"], lift - 1  # 들어올리는 동안도 정책이 그리퍼를 더 조일 수 있음 → 마지막 명령값을 유지
+            elif one_try and missed(g, fps, preopened, empty):  # 한 번 놓치면 이번 시도 끝 (강화학습)
+                print(f"놓침 (그리퍼 {g[-1]:.1f}, 빈손) → 이번 시도 끝, 복귀")
+                break
             steps, k = steps + 1, poll_key()
             time.sleep(max(0.0, 1 / fps - (time.perf_counter() - t)))
     finally:
@@ -632,6 +656,26 @@ def approach_move(robot, target):
         move_to(robot, goal, max(0.7, big / APPROACH_DEG_S), ease=True)
 
 
+# 강화학습 자동 리셋 (11/20): 성공하면 그 자리에 놓지 않고 9칸(check_head.MARKS, 측정 칸) 중 다른 칸으로 옮겨 놓음 → 사람 없이 여러 위치를 계속 시도
+RESET_CELLS = [(x, y) for y in (240, 345, 395) for x in (460, 305, 172)]
+RESET_MIN_PX, RESET_JITTER = 80, 15  # 지금 자리에서 이만큼 먼 칸만, 칸 안에서 ±이만큼 흔듦
+PLACE_LEAD = 30  # 놓는 자세 = 접근 식(lead 30, 쥐기 1초 전 자세): 물체 바로 위 낮은 곳
+
+
+def place_at(robot, fits, name, xy, hold):
+    """쥔 물체를 화면 좌표 xy 위치로 옮김 (놓기는 release_and_home). 지금 높이로 좌우 회전 → 내림 (approach_move)"""
+    from approach_map import predict
+    pose = {f"{j}.pos": v for j, v in predict(fits.get(name) or fits["all"], xy).items()}
+    approach_move(robot, {**pose, "gripper.pos": hold})
+
+
+def pick_reset_cell(box, rng=np.random):
+    cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    far = [c for c in RESET_CELLS if np.hypot(c[0] - cx, c[1] - cy) > RESET_MIN_PX]
+    x, y = far[rng.randint(len(far))]
+    return x + rng.uniform(-RESET_JITTER, RESET_JITTER), y + rng.uniform(-RESET_JITTER, RESET_JITTER)
+
+
 def release_and_home(robot, bin_name):
     now = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
     move_to(robot, {**now, "gripper.pos": POSES[f"bin_{bin_name}_drop"]["gripper.pos"]}, 0.5)  # 자세 그대로 그리퍼만 열기
@@ -695,7 +739,7 @@ def rotate_old_log(log=None):
 
 def run_opts(args, name):
     """이 물체에 쓸 (steps, grip, dps, bg). 명령에서 준 값이 묶음 기본값보다 우선. grip 음수·dps 0 = 끔"""
-    d = RUN_OPTS["part" if name in PART_POLICY else "office"]
+    d = {**RUN_OPTS["part" if name in PART_POLICY else "office"], **CLASS_RUN_OPTS.get(name, {})}
     steps = tuple(args.n_action_steps) if args.n_action_steps else d["steps"]
     grip = d["grip"] if args.start_grip is None else (None if args.start_grip < 0 else args.start_grip)
     dps = d["dps"] if args.max_dps is None else (args.max_dps or None)
@@ -818,6 +862,10 @@ def main():
     ap.add_argument("--fps", type=float, default=FPS, help="정책 루프 속도. 낮추면 느리게 (시간도 그만큼 늘릴 것: --seconds)")
     ap.add_argument("--bin", action="store_true", help="쥐면 수거함까지 옮김. 없으면(측정) 쥐고 들어 올린 뒤 그 자리에서 놓고 home (수거함 이동은 웹 앱에서 확인 완료)")
     ap.add_argument("--collect", action="store_true", help="교정(i)·성공 시도 저장 모드. 맨 위 설명 참고")
+    ap.add_argument("--auto", action="store_true", help="--rl과 함께: 묻지 않고 계속 돌림 (쥠 감지로 자동 판정, 성공 시도 자동 저장, 끝나면 home → 바로 다음 시도). "
+                    "시도 중 스페이스/q = 그 시도만 중단, 시도 사이에 q = 끝. 물체가 3번(6초) 안 보이면 끝")
+    ap.add_argument("--reset", action="store_true", help="--rl과 함께: 성공하면 9칸 중 다른 칸으로 옮겨 놓음 (자동 리셋, --auto와 같이 쓰면 사람 없이 여러 위치 학습)")
+    ap.add_argument("--episodes", type=int, default=0, help="--auto에서 이만큼 시도하면 끝 (0 = q 누를 때까지)")
     ap.add_argument("--rl", choices=["train", "eval"], help="강화학습 A (rl_bandit.py): 위치별 Δpan·Δreach를 y/n 보상으로 학습(train) 또는 학습한 평균으로 측정(eval). "
                     "상태 outputs/rl/<물체>.json, 기록 run_log_rl.csv. 성공 시도는 pick_<물체>_rl로 저장 (B 재학습용)")
     ap.add_argument("--knn", action="store_true", help="정책 대신 가장 가까운 시연 재생 (비교 기준). 맨 위 설명 참고")
@@ -834,6 +882,11 @@ def main():
     ap.add_argument("--obj", help="--use_policy와 함께: 실제로 놓은 물체 이름 (기록의 class 칸). 예: tape2, screw")
     ap.add_argument("--head_shift", type=float, nargs=2, metavar=("DX", "DY"), help="head 화면을 옮겨 학습 때 구도에 맞춤 (check_head의 dx, dy 부호 반대로). 기록은 run_log_shift_<dx>_<dy>.csv")
     args = ap.parse_args()
+    if args.auto and not args.rl:
+        raise SystemExit("--auto는 --rl train|eval과 같이 써야 함 (자동 판정은 강화학습 모드에서만)")
+    if args.reset and not args.rl:
+        raise SystemExit("--reset은 --rl train|eval과 같이 써야 함")
+    place_fits = load_approach_fits(PLACE_LEAD) if args.reset else {}
     PART_VER, PART_STEP = args.part_ver, args.part_step
     if args.head_shift:
         HEAD_SHIFT = args.head_shift
@@ -910,6 +963,7 @@ def main():
             if new_log:
                 log.writerow(LOG_COLS)
             session = []  # 이번 실행 기록 (class, y/n)
+            auto_miss = 0  # --auto: 물체가 안 보인 횟수
             while True:
                 found = detect_all(model, robot.get_observation()["head"], set(model.names.values()) if args.use_policy else policies)
                 det = max(found, key=lambda d: d[1]) if found else None
@@ -917,6 +971,12 @@ def main():
                     if input("탐지된 물체 없음. 물체를 놓고 Enter = 그래도 정책 실행 (위치 기록 없음), q = 종료: ").strip().lower() == "q":
                         break
                     det = ("none", 0.0, (0, 0, 0, 0))
+                if det is None and args.auto and auto_miss < 3:  # 자동 모드: 물체가 굴러가 잠깐 안 보일 수 있음 → 2초씩 3번 더 봄
+                    auto_miss += 1
+                    print(f"탐지된 물체 없음 → 2초 뒤 다시 봄 ({auto_miss}/3). 물체를 작업대에 놓아 주세요")
+                    time.sleep(2)
+                    continue
+                auto_miss = 0
                 if det is None:
                     cv2.imwrite("outputs/last_head.jpg", cv2.cvtColor(robot.get_observation()["head"], cv2.COLOR_RGB2BGR))
                     print("탐지된 물체 없음 → 종료. head 화면: outputs/last_head.jpg (책상이 안 보이면 카메라 번호 확인)")
@@ -940,7 +1000,7 @@ def main():
                     from rl_bandit import BanditPolicy
                     rl_pol = rl.setdefault(name, BanditPolicy(name))
                     cx, cy = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
-                    rl_a, rl_mu = rl_pol.sample(cx) if args.rl == "train" else (rl_pol.mean(cx), rl_pol.mean(cx))
+                    rl_a, rl_mu = rl_pol.sample(cx, cy) if args.rl == "train" else (rl_pol.mean(cx, cy), rl_pol.mean(cx, cy))
                     reach += rl_a[1]
                     if not approach_opts(args, name)[0]:  # 접근 모드면 Δpan은 접근 자세에 더함 (좌우 묶기 중심도 같이 이동)
                         pan += rl_a[0]
@@ -956,10 +1016,10 @@ def main():
                     print(f"가장 가까운 시연: {meta[0]}")
                     k, hold = run_replay(robot, actions, features[ACTION]["names"], args.fps)
                 else:
-                    k, hold = run_policy(robot, *policies[name], features, args.seconds, args.fps, args.smooth, pan,
+                    k, hold = run_policy(robot, *policies[name], features, min(args.seconds, RL_SECONDS) if args.rl else args.seconds, args.fps, args.smooth, pan,
                                          extra=reach_fix(name, reach), rec=rec, idle_skip=not args.no_idle_skip, soft=args.soft_start,
                                          mask=[b for _, _, b in found if b != box] if args.mask_others else None,
-                                         **pick_kwargs(args, name, pre, ap_pose, bg_fill))
+                                         one_try=bool(args.rl), **pick_kwargs(args, name, pre, ap_pose, bg_fill))
                 if args.collect and k in INTERVENE:
                     frames, grip = takeover(robot, teleop, features)
                     keep = bool(frames) and input("쥐고 들어 올렸나요? 저장하고 수거함으로 y / 버리기 n: ").strip().lower() == "y"
@@ -989,18 +1049,44 @@ def main():
                     with PAN_LOG.open("a", encoding="utf-8") as pf:
                         pf.write(("time,class,step,x,y,pan_fix,end_pan,demo_pan,held\n" if new else "") +
                                  f"{datetime.now():%H:%M:%S},{name},{step},{cx:.0f},{by},{pan:.2f},{end:.2f},{want:.2f},{hold is not None}\n")
-                if hold is not None and LIFT_EXTRA.get(name):  # 고정 동작으로 확실히 들어 올림 (들 때 값이 줄어드는 방향)
+                lift_deg = LIFT_EXTRA.get(name) or (RL_LIFT_DEG if args.rl else 0)  # 강화학습: 판정용으로 모든 물체를 확실히 들어 올림
+                if hold is not None and lift_deg:  # 고정 동작으로 확실히 들어 올림 (들 때 값이 줄어드는 방향)
                     now = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
-                    move_to(robot, {**now, "shoulder_lift.pos": now["shoulder_lift.pos"] - LIFT_EXTRA[name], "gripper.pos": hold}, 1.0, ease=True)
-                if hold is not None and args.bin and not args.collect:
+                    move_to(robot, {**now, "shoulder_lift.pos": now["shoulder_lift.pos"] - lift_deg, "gripper.pos": hold}, 1.0, ease=True)
+                lifted = None  # 강화학습 판정: 들어 올린 상태에서 ① 그리퍼가 아직 쥐고 있고 ② 물체가 원래 책상 자리에 없어야 성공
+                if args.rl and hold is not None:  # 11/20: 빈 그리퍼를 반쯤 닫고 멈추거나 걸리기만 해도 그리퍼 값으로는 쥠으로 보임
+                    obs_now = robot.get_observation()
+                    still_held = obs_now["gripper.pos"] > EMPTY_GRIP_BY.get(name, EMPTY_GRIP)
+                    left = [d for d in detect_all(model, obs_now["head"], {name})
+                            if np.hypot((d[2][0] + d[2][2] - box[0] - box[2]) / 2, (d[2][1] + d[2][3] - box[1] - box[3]) / 2) < LIFT_CHECK_PX]
+                    lifted = still_held and not left
+                    why = "" if lifted else ("들다가 놓침" if not still_held else f"{name}이(가) 책상 원래 자리에 그대로 있음 (걸리기만 했거나 빈 그리퍼)")
+                    print(f"들어 올림 확인: 그리퍼 {obs_now['gripper.pos']:.1f}, 원래 자리 {'비었음' if not left else '물체 있음'} → {'성공' if lifted else '실패: ' + why}")
+                    chk = Path("outputs/rl/checks"); chk.mkdir(parents=True, exist_ok=True)  # 판정 확인용 화면
+                    cv2.imwrite(str(chk / f"{datetime.now():%m%d_%H%M%S}_{name}_{'ok' if lifted else 'fail'}.jpg"), cv2.cvtColor(obs_now["head"], cv2.COLOR_RGB2BGR))
+                if args.reset and lifted:  # 자동 리셋: 다른 칸으로 옮겨 놓고 (아래 release_and_home이 놓고 home)
+                    xy = pick_reset_cell(box)
+                    print(f"[리셋] {name}을(를) 화면 ({xy[0]:.0f}, {xy[1]:.0f}) 칸으로 옮겨 놓음")
+                    place_at(robot, place_fits, name, xy, hold)
+                    release_and_home(robot, PLAN[name])
+                elif hold is not None and args.bin and not args.collect:
                     carry_and_drop(robot, PLAN[name], hold)
                 else:  # 못 쥠 / 스페이스 / q / 시간 초과 / 수집 중 / 측정(--bin 없음) → 그 자리에서 그리퍼 열고 home
                     release_and_home(robot, PLAN[name])
-                ok = input("성공? (y/n, q=종료): ").strip().lower()
+                if args.rl:  # 자동 판정: 쥠 감지 + 들어 올렸을 때 원래 자리에 물체가 없음 = 성공. Enter = 그대로, y/n = 고치기
+                    auto = "y" if hold is not None and lifted is not False else "n"
+                    if args.auto:  # 완전 자동: 묻지 않음. 시도 사이에 q를 누르면 끝냄
+                        ok = auto
+                        print(f"자동 판정: {'성공' if ok == 'y' else '실패'} ({len(session) + 1}번째 시도)")
+                    else:
+                        ok = input(f"자동 판정: {'성공' if auto == 'y' else '실패'} (Enter=맞음, y/n=고치기, q=종료): ").strip().lower() or auto
+                else:
+                    ok = input("성공? (y/n, q=종료): ").strip().lower()
                 if ok in ("y", "n"):
                     reason = ""
-                    if ok == "n":
-                        r = input(f"실패 이유 번호 또는 직접 입력 ({REASONS_HELP}) [빗나감 = 그리퍼가 물체보다 로봇 기준 어느 쪽]: ").strip()
+                    if ok == "n" and not args.auto:
+                        r = input(f"실패 이유 번호 또는 직접 입력 ({REASONS_HELP}) [빗나감 = 그리퍼가 물체보다 로봇 기준 어느 쪽]" +
+                                  (" (Enter=건너뜀)" if args.rl else "") + ": ").strip()
                         reason = "+".join(REASONS.get(p.strip(), p.strip()) for p in r.split(","))  # "2, 9"처럼 여러 개 가능
                     fix = "off" if abs(pan) < 1e-6 and abs(reach) < 1e-6 else "on"  # 실제로 더한 보정 기준
                     row = [datetime.now().isoformat(timespec="seconds"), f"{args.obj or '?'}(YOLO:{seen})" if args.use_policy else name, f"{conf:.2f}", f"{time.perf_counter() - t0:.1f}",
@@ -1015,13 +1101,18 @@ def main():
                     if (args.collect or args.rl) and ok == "y":
                         if hold is None:
                             print("쥠 감지가 안 되어 저장 안 함 (시도가 언제 끝났는지 알 수 없음)")
-                        elif input("깔끔한 성공인가요? 저장 Enter / 안 함 n: ").strip().lower() != "n":
+                        elif args.auto or input("깔끔한 성공인가요? 저장 Enter / 안 함 n: ").strip().lower() != "n":
                             collector.save("success" if args.collect else "rl", name, rec)  # RL 성공은 pick_<물체>_rl (B 재학습용)
-                    print(f"성공률  이번 실행: {fmt(rates(session))}  |  파일 전체: {fmt(file_rates())}")
+                    print(f"이번 실행 성공률: {fmt(rates(session))}")  # 파일 전체는 --stats로 (11/20: 기록이 많아 줄이 너무 길어짐)
                     if args.calib:
                         calib_input(name, step, box)
                 if ok == "q":  # 정책 중 q는 이번 시도만 끊음 (위에서 이미 home)
                     break
+                if args.auto:  # 시도 사이: q = 끝, 정해진 횟수면 끝
+                    if (msvcrt.kbhit() and msvcrt.getwch() in ("q", "Q", "ㅂ")) or (args.episodes and len(session) >= args.episodes):
+                        print(f"자동 실행 끝: {len(session)}번 시도")
+                        break
+                    time.sleep(1.0)  # 물체가 멈출 시간
     finally:
         if collector:
             collector.close()

@@ -15,8 +15,9 @@ CSS 변수 값과 디자인 기록(`docs/design/`)의 규칙, 각 컴포넌트�
 - **글꼴:** neutral은 Figtree를 쓰지만 외부 폰트를 받지 않는다(로봇 노트북이 오프라인일 수 있다). neutral README가
   "시스템 글꼴로 떨어지는 것도 지원하는 선택"이라고 밝힌 그 fallback 묶음(`-apple-system, …, Arial, sans-serif`)에
   한글 글꼴만 덧붙였다. 제목과 본문은 같은 글꼴, 코드만 고정폭.
-- **크기:** Astryx 기본 조작 높이는 sm 28 · md 32 · lg 36px이다. 손가락으로 누르는 화면이라 md를 **44px**로
-  올렸다(`defineTheme` 문서가 테마 재정의 예로 든 `'--size-element-md': '44px'` 그대로). sm 36, lg 48, 비상정지 56px.
+- **크기:** 노트북(마우스)은 Astryx 기본값에 가깝게 sm 28 · md 32 · lg 40px, 누르는 줄 40px. 손가락으로 누르는
+  기기(`pointer: coarse`)에서만 md를 **44px**로 올린다(`defineTheme` 문서가 테마 재정의 예로 든
+  `'--size-element-md': '44px'` 그대로): sm 36, lg 48, 줄 44. 비상정지는 어디서나 56px.
 - **비상정지:** Button `destructive`의 **기본값**(진한 `error` 면 + 흰 글, 대비 5.9:1)을 쓴다. neutral 테마는
   destructive를 연한 면(`error-muted` + `on-error-muted`)으로 눌러 두지만, 안전 조작은 화면에서 가장 크게 보여야 하므로
   이 버튼만 "진한 면(status, solid)"으로 두고, 확인 창의 실행 버튼은 neutral 값(연한 면)을 따른다.
@@ -24,28 +25,34 @@ CSS 변수 값과 디자인 기록(`docs/design/`)의 규칙, 각 컴포넌트�
 - **상태 칸의 면:** 로봇이 멈췄으면(비상정지·오류) 상태 칸이 `error-muted` 면(연한 빨강 + 진한 빨강 글)으로,
   연결이 끊겨 상태를 모르면 `background-muted` 회색 면으로 바뀐다. 이전 디자인의 "어두운 반전면"은 Astryx에
   해당 토큰이 없어(반전면은 잠깐 뜨는 토스트에만) 쓰지 않는다.
-- **아이콘:** neutral의 아이콘 세트는 Lucide다. 파일을 받지 않고 네 개(정보·주의·연결 끊김·펼치기)만 CSS `mask`
-  데이터 URI로 그린다. 상태 띠(Banner)는 색 + 아이콘 + 글을 항상 함께 둔다(색만으로 뜻을 전하지 않는다).
+- **아이콘:** neutral의 아이콘 세트는 Lucide다. 파일을 받지 않고 여섯 개(정보·주의·연결 끊김·화살표·닫기·설정)만
+  CSS `mask` 데이터 URI로 그린다. 상태 띠(Banner)는 색 + 아이콘 + 글을 항상 함께 둔다(색만으로 뜻을 전하지 않는다).
 - **상태 점(StatusDot)**은 8px이고 항상 옆에 상태 이름 글이 붙는다. 점 색은 Astryx 상태 색만 쓴다:
   대기 `icon-secondary` 회색, 정리 중 `text-success`, 일시정지 `text-warning`, 비상정지·오류·연결 끊김 `text-error`,
   정리 끝 `accent`. 깜빡임(pulse 2초)은 비상정지·오류에만.
-- **알림 줄:** 터미널 창 흉내(점 3개·고정폭 글씨)는 뺐다. Astryx에서 고정폭은 코드에만 쓰고, 목록은 칸막이 없이
-  줄과 실선(Item rows)으로 그린다. 주의·오류 모음은 노란 `warning-muted` 띠(Banner) 아래 펼쳐 본다.
+- **작업 기록 줄:** 터미널 창 흉내(점 3개·고정폭 글씨)는 뺐다. Astryx에서 고정폭은 코드에만 쓰고, 목록은 칸막이 없이
+  줄과 실선(Item rows)으로 그린다. 주의·오류만 보는 필터는 기록 제목 옆의 작은 SegmentedControl이고, 개수는 Badge다.
+- **배치:** Astryx는 배치를 정하지 않는다. 시연이 노트북이라 1024px 이상을 기준으로 잡았다 — 화면 전체가 스크롤 없이
+  한 번에 들어오는 대시보드(왼쪽 큰 패널: 카메라 두 장 + 작업 기록, 오른쪽 열: 상태·조작·비상정지), 설정은 오른쪽에서
+  열리는 드로어(Dialog를 창 오른쪽에 붙인 것). 그보다 좁으면 한 열로 쌓이고 비상정지는 아래에 고정된다.
 - **다크 모드:** Astryx 토큰은 `light-dark()`로 어두운 값도 갖지만 아직 넣지 않았다(`color-scheme: light`).
   필요하면 아래 색 표의 어두운 값을 `@media (prefers-color-scheme: dark)`로 추가하면 된다.
 
 ## 이 화면의 설계 메모 (frontend-design 스킬로 점검한 것)
 
 - **대상과 할 일:** 작업대 위 작은 로봇 팔이 사무용품(펜·테이프·물병·지우개·종이)과 공장 부품(짧은·중간·긴 계단 모양)을
-  집어 수거함에 넣는다(프로젝트 이름 "ACT 기반 웨어하우스 관리 시스템", 유스케이스 둘). 쓰는 사람은 로봇을
-  모르는 사람이고, 옆에 서서 휴대폰으로 보거나 노트북으로 본다. 화면의 일은 둘뿐이다. 안전하게 시작하고 멈추기,
-  로봇이 지금 뭘 하는지와 뭘 남겼는지 보기.
-- **눈에 띄는 요소는 하나:** 로봇이 지금 하는 일을 말하는 한 문장(`#message`, Display 3 = 30/29px, **보통 굵기**).
-  Astryx의 display 역할은 굵지 않다. 큰 글을 가볍게 두고 나머지를 조용히 둔 것이 이 화면의 인상이다.
-  빨간 비상정지는 장식이 아니라 안전 장치라 예외다.
-- **면의 겹:** 연회색 바탕(`background-body`) 위에 흰 면(Section)이 구역을 나눈다. 상태·조작·알림이 각각 한 면이고,
-  영상 두 장은 1px 선이 있는 카드(Card)다. 면 안에서는 테두리를 더 두지 않고 간격과 실선으로만 나눈다
-  (`design:spatial-hierarchy` DR3 "공간이 먼저, 담는 것은 나중").
+  집어 수거함에 넣는다(화면 제목 "자율 픽 앤 플레이스 시스템", 프로젝트 이름 "ACT 기반 웨어하우스 관리 시스템",
+  유스케이스 둘). 쓰는 사람은 로봇을 모르는 사람이고, **시연은 노트북**에서 한다(휴대폰은 돌아가기만 하면 된다).
+  화면의 일은 둘뿐이다. 안전하게 시작하고 멈추기, 로봇이 지금 뭘 하는지와 뭘 남겼는지 보기.
+- **눈에 띄는 요소는 둘:** 작업대 카메라(인식 박스가 그 위에 뜬다)와, 로봇이 지금 하는 일을 말하는 한 문장
+  (`#message`, 노트북 Heading 1 = 24px, 휴대폰 Display 3 = 30px, **보통 굵기**). Astryx의 display 역할은 굵지 않다.
+  큰 글을 가볍게 두고 나머지를 조용히 둔 것이 이 화면의 인상이다. 빨간 비상정지는 장식이 아니라 안전 장치라 예외다.
+- **면의 겹:** 연회색 바탕(`background-body`) 위에 흰 면(Section)이 구역을 나눈다. 노트북에서는 면이 셋이다 —
+  카메라·작업 기록 패널, 상태·조작 패널, 비상정지. 영상 두 장은 1px 선이 있는 카드(Card)다. 면 안에서는 테두리를
+  더 두지 않고 간격과 실선으로만 나눈다 (`design:spatial-hierarchy` DR3 "공간이 먼저, 담는 것은 나중").
+- **설정은 드로어:** 다른 페이지로 가지 않고 오른쪽에서 460px 창이 열린다(`<dialog>`를 오른쪽에 붙인 것,
+  `shadow-high`, 뒤는 `overlay`). 머리(제목·닫기), 스크롤되는 몸통(항목들), 고정된 발(저장 줄·비상정지)로 나뉜다.
+  저장하지 않고 닫으면 확인 창을 띄우고 저장된 값으로 되돌린다. 휴대폰에서는 전체 폭이다.
 - **흔한 생성 화면과 다른 점을 일부러 고른 것:** 상태를 글자색이 아니라 점으로, 숫자 셋을 상자에 담지 않고 실선으로,
   버튼 위 꼬리표는 화면에서 숨김, 문구를 가운뎃점(·)으로 이어 붙이지 않고 문장으로, 확인 창의 버튼 이름은
   흐름 내내 같게("정리 시작", "물건 놓기").
@@ -127,7 +134,7 @@ accent `#f1f1f1`, on-accent `#111111`, border `rgba(255,255,255,.10)`, success `
 | --- | --- |
 | 간격(4px 단위) | `--spacing-1` 4 · `-2` 8 · `-3` 12 · `-4` 16 · `-5` 20 · `-6` 24 · `-8` 32 · `-10` 40 |
 | 모서리 | `--radius-inner` 6 · `--radius-element` 10 · `--radius-container` 12 · `--radius-page` 28 · `--radius-full` 9999 |
-| 조작 높이 | `--size-element-sm` 36 · `-md` 44 · `-lg` 48 (조작 4개, 확인 창, 저장) · `--size-estop` 56 — Astryx 기본은 28/32/36 |
+| 조작 높이 | 노트북 `--size-element-sm` 28 · `-md` 32 · `-lg` 40 (조작 4개, 확인 창, 저장) · `--size-row` 40 (누르는 줄); 손가락 기기(`pointer: coarse`) 36 / 44 / 48 / 44; `--size-estop` 56 — Astryx 기본은 28/32/36 |
 | 선 | `--border-width` 1px |
 | 초점 | 2px 실선 `--color-accent`, 바깥으로 3px 띄움. 비상정지와 destructive 버튼은 `--color-error` 색 |
 | 움직임 | `--duration-fast` 125ms(버튼·펼치기) · `--duration-medium` 300ms(면 색·진행 막대) · `--ease-standard` cubic-bezier(.24,1,.4,1) |
@@ -139,48 +146,50 @@ accent `#f1f1f1`, on-accent `#111111`, border `rgba(255,255,255,.10)`, success `
 
 | 역할 (Astryx Text/Heading) | 노트북 | 휴대폰 | 굵기 | 우리 화면에서 |
 | --- | --- | --- | --- | --- |
-| display-3 | 29 / 40 | 30 / 44 | 400 | 로봇이 하는 일 한 문장 `#message` |
-| display-2 | 35 / 44 | 36 / 44 | 400 | 노트북 1000px 이상에서의 `#message` |
-| heading-1 | 24 / 32 | 26 / 36 | 600 | 숫자 셋(정리 완료·직접 정리·정리할 물건) |
-| heading-2 | 20 / 28 | 22 / 32 | 600 | 확인 창 제목 |
+| display-3 | — | 30 / 44 | 400 | 휴대폰에서 로봇이 하는 일 한 문장 `#message` |
+| heading-1 | 24 / 32 | 26 / 36 | 400 / 600 | 노트북의 `#message`(400), 숫자 셋(정리 완료·직접 정리·정리할 물건, 600) |
+| heading-2 | 20 / 28 | 22 / 32 | 600 | 확인 창 제목, 설정 창 제목 |
 | heading-3 | 17 / 24 | 19 / 28 | 700 | 머리말 제목 |
-| heading-4 | 14 / 20 | 16 / 24 | 700 | 구역 제목(알림, 수거함 안내) |
-| label | 14 / 20 | 16 / 24 | 500 | 버튼, 상태 이름, 설정 항목 이름, 영상 제목 |
+| heading-4 | 14 / 20 | 16 / 24 | 700 | 구역 제목(작업 기록, 수거함 안내) |
+| label | 14 / 20 | 16 / 24 | 500 | 버튼, 상태 이름, 설정 항목 이름 |
 | body | 14 / 20 | 16 / 24 | 400 | 다음에 할 일, 확인 창 설명 |
-| supporting | 12 / 20 | 14 / 20 | 400 | 보조 글(`.hint`), 알림 줄, 숫자 이름, 표 머리, Badge |
+| supporting | 12 / 20 | 14 / 20 | 400 / 500 | 보조 글(`.hint`), 기록 줄, 숫자 이름, 표 머리, Badge, 영상 제목(500), 기록 필터(500) |
 
 (크기 / 줄 높이, px) 휴대폰 값은 `@media (pointer: coarse) and (max-width: 1023.98px)` 안에서 토큰만 바꿔 적용한다.
 
 ### 아이콘
 
 Lucide(neutral 테마의 아이콘 세트) 20px, 선 두께 2, `currentColor`. 파일 대신 `style.css`의 `--icon-*` 데이터 URI를
-`mask`로 그린다. 쓰는 것: `info`(정보 띠), `triangle-alert`(주의·오류), `wifi-off`(연결 끊김), `chevron-down`(펼치기, 선택 상자).
+`mask`로 그린다. 쓰는 것: `info`(정보 띠), `triangle-alert`(주의·오류), `wifi-off`(연결 끊김), `chevron-down`(순서 버튼, 선택 상자),
+`x`(설정 창 닫기), `sliders-horizontal`(설정 버튼).
 
 ## 컴포넌트 대응표
 
 | 화면 요소 | Astryx 컴포넌트 | 치수·색 (CSS 클래스) |
 | --- | --- | --- |
 | 머리말 | TopNav | 높이 56, surface 면, 아래 1px `border`; 제목 heading-3 (`.top`) |
-| 설정 / 정리 화면 링크 | Button secondary | 44px, `neutral` 면, 모서리 10 (`.link`) |
+| 설정 버튼 | Button secondary + Icon | md 높이, `neutral` 면, 모서리 10, sliders 아이콘 (`.settings-btn`) |
+| 설정 창 | Drawer (Dialog를 오른쪽에 붙임) | 폭 460(휴대폰 100%), surface 면, `shadow-high`, 뒤 `overlay`; 열릴 때 오른쪽에서 300ms (`dialog.drawer`) |
+| 카메라 + 작업 기록 | Section 하나, 안을 실선으로 | 위 카메라 두 장(4:3 Card), 아래 기록 제목·필터·목록. 목록만 스크롤 (`.workspace`, `.log`) |
+| 작업 기록 필터 | SegmentedControl + Badge | 전체 / 주의와 오류 + 개수 Badge (`.log-filter`) |
 | 연결 표시 | StatusDot + Text supporting | 8px 점 + 글 "연결됨/연결 중/연결 끊김" (`.conn`) |
 | 상태 이름 | StatusDot + Text label | 점 색은 `--state`, 글은 secondary (`.state-label`) |
 | 단계 · 시도 횟수 | Badge neutral | 높이 20, 알약, `background-gray` + `text-gray`, supporting 500 (`.badge`) |
-| 하는 일 한 문장 | Text display-3 | 400 굵기, `text-wrap: balance` (`.message`) |
+| 하는 일 한 문장 | Text heading-1(노트북) / display-3(휴대폰) | 400 굵기, `text-wrap: balance` (`.message`) |
 | 진행 막대 | ProgressBar | 8px, 홈 `border-emphasized`, 채움 `accent`, 끝나면 `success` (`.bar`) |
-| 상태 · 조작 · 알림 · 설정 | Section | surface 면, 모서리 12, 안쪽 16(노트북 20) (`.section`) |
-| 영상 한 장 | Card + AspectRatio 4:3 | card 면 + 1px `border`, 모서리 12 (`.cam-frame`) |
-| 조작 버튼 | Button primary / secondary / ghost | 44~48px, 모서리 10, 덧칠 hover/pressed, disabled opacity .5 (`button`, `.primary`, `.ghost`) |
+| 상태·조작 · 비상정지 · 카메라·기록 | Section | surface 면, 모서리 12, 안쪽 16(노트북 20) (`.section`) |
+| 영상 한 장 | Card + AspectRatio 4:3 | card 면 + 1px `border`, 모서리 12, 위에 supporting 500 제목 (`.cam-frame`) |
+| 조작 버튼 | Button primary / secondary / ghost | lg(40/48), 모서리 10, 덧칠 hover/pressed, disabled opacity .5 (`button`, `.primary`, `.ghost`) |
 | 멈추기를 기다리는 버튼 | Button isLoading | `aria-busy="true"` → 14px 고리 + "멈추는 중…" |
-| 비상정지 | Button destructive(기본값) | 56px, `error` 면 + 흰 글 (`#estop`) |
+| 비상정지 | Button destructive(기본값) | 56px, `error` 면 + 흰 글; 정리 화면과 설정 창에 하나씩 (`.estop`) |
 | 연결 끊김 · 명령 안내 · 설정 잠김 | Banner (card) | muted 면 + 아이콘 20 + 글, 모서리 12 (`.offline-banner`, `.command-msg`, `.locked`) |
-| 주의·오류 모음 | Banner(warning) + 펼치는 내용면 | `warning-muted` 띠, 아래 card 면 (`.important-notis`, `.banner-content`) |
-| 알림 줄 · 수거함 표 | List/Item rows, Table | 줄 사이 1px `border`, 좌우 끝까지, 세로 여백 8 (`.notis li`, `table.bins`) |
+| 기록 줄 · 수거함 표 | List/Item rows, Table | 줄 사이 1px `border`, 좌우 끝까지, 세로 여백 6~8 (`.notis li`, `table.bins`) |
 | 확인 창 | AlertDialog | surface 면, 모서리 12, `shadow-high`, 뒤 `overlay`; 좁으면 버튼 세로, 실행이 위 (`dialog.ask`) |
 | 설정 항목 | Field (label + supporting + 조작) | 항목 사이 1px `border`, 항목 안 간격 4·8 (`.field`) |
-| 정리할 물건 | CheckboxList, 묶음 제목은 Heading 5 | 줄 44px, 상자 20px `accent`, hover 덧칠; 묶음은 유스케이스별 (`.check-group`, `.check`) |
-| 집는 순서 | List/Item rows + IconButton | 줄 44px, 번호·이름·수거함, 위아래 chevron 버튼 44px, 꺼 둔 물건은 `text-disabled` (`.order`, `.icon-btn`) |
+| 정리할 물건 | CheckboxList, 묶음 제목은 Heading 5 | 줄 `--size-row`, 상자 18px `accent`, hover 덧칠; 묶음은 유스케이스별 (`.check-group`, `.check`) |
+| 집는 순서 | List/Item rows + IconButton | 줄 `--size-row`, 번호·이름·수거함, 위아래 chevron 버튼 md 크기, 꺼 둔 물건은 `text-disabled` (`.order`, `.icon-btn`) |
 | 속도 | SegmentedControl | 홈 `neutral` 10px, 여백 4, 고른 칸 surface 6px (`.radios`, `.radio`) |
-| 다시 시도 횟수 | Selector | 44px `neutral` 면, 오른쪽 chevron (`select`) |
+| 다시 시도 횟수 | Selector | md 높이 `neutral` 면, 오른쪽 chevron (`select`) |
 
 ## Do / Don't
 
@@ -189,7 +198,8 @@ Lucide(neutral 테마의 아이콘 세트) 20px, 선 두께 2, `currentColor`. �
 - 색은 역할 토큰으로만. 상태 색은 상태에만, 한 묶음에 primary 하나.
 - 상태는 색 + 글(+ 아이콘). 색만으로 뜻을 전하지 않는다.
 - 간격은 4px 단위 토큰만. 세 단계(붙은 것 / 묶음 / 구역)를 다르게.
-- 누르는 것은 44px 이상, 초점 테두리는 항상 보이게, 움직임 줄이기를 존중.
+- 누르는 것은 노트북 32px 이상, 손가락 기기 44px 이상(토큰이 알아서 바뀐다). 초점 테두리는 항상 보이게, 움직임 줄이기를 존중.
+- 노트북 배치는 한 화면에 다 들어와야 한다. 새 요소를 오른쪽 열에 더하면 687px 높이(1366×768 노트북의 브라우저)에서 넘치지 않는지 본다.
 
 **Don't**
 - 값 하드코딩(`#fff`, `16px`)으로 토큰을 우회하지 않는다.

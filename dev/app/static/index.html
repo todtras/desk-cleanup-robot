@@ -4,27 +4,63 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
-  <title>ACT 기반 웨어하우스 관리 시스템</title>
+  <title>자율 픽 앤 플레이스 시스템</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
-    <h1>웨어하우스 관리 시스템</h1>
+    <h1>자율 픽 앤 플레이스 시스템</h1>
     <span class="conn waiting" id="conn" role="status">연결 중</span>
-    <a class="link" href="settings.html">설정</a>
+    <button class="icon settings-btn" id="open-settings" type="button" aria-haspopup="dialog" aria-controls="settings">설정</button>
   </header>
 
-  <main>
-    <div class="offline-banner" id="offline" role="alert">
-      <div class="banner-text">
-        <span class="banner-title">로봇과 연결이 끊겼어요</span>
-        <p>멈췄는지 확인할 수 없어요. 로봇에 가까이 가지 말고 전원과 와이파이를 확인해 주세요. 자동으로 다시 연결할게요.</p>
-      </div>
+  <div class="offline-banner" id="offline" role="alert">
+    <div class="banner-text">
+      <span class="banner-title">로봇과 연결이 끊겼어요</span>
+      <p>멈췄는지 확인할 수 없어요. 로봇에 가까이 가지 말고 전원과 와이파이를 확인해 주세요. 자동으로 다시 연결할게요.</p>
     </div>
+  </div>
 
-    <!-- 휴대폰에서도 상태와 다음 조작이 영상보다 먼저 보인다. -->
-    <div class="overview">
-      <section class="section status" aria-label="로봇의 현재 상태">
+  <!-- 노트북: 왼쪽 큰 패널에 카메라 두 장과 작업 기록, 오른쪽 열에 상태·조작·비상정지.
+       휴대폰: 상태 → 조작 → 카메라·기록 순으로 쌓이고 비상정지는 아래에 고정된다 (style.css의 두 미디어 쿼리) -->
+  <main>
+    <section class="section workspace" aria-labelledby="workspace-title">
+      <h2 id="workspace-title" class="visually-hidden">카메라와 작업 기록</h2>
+      <div class="cams">
+        <figure class="cam">
+          <figcaption>작업대</figcaption>
+          <div class="cam-frame stale">
+            <img id="cam-head" alt="작업대 전체를 보는 카메라 화면">
+            <div class="overlay" id="overlay"></div>
+            <span class="cam-note" id="note-head" role="status">영상을 불러오고 있어요.</span>
+          </div>
+        </figure>
+        <figure class="cam">
+          <figcaption>로봇 손</figcaption>
+          <div class="cam-frame stale">
+            <img id="cam-wrist" alt="로봇 손끝 카메라 화면">
+            <span class="cam-note" id="note-wrist" role="status">영상을 불러오고 있어요.</span>
+          </div>
+        </figure>
+      </div>
+
+      <!-- 작업 기록: 로봇이 한 일을 새것부터. 주의·오류만 모아 보는 필터가 있다 -->
+      <div class="log">
+        <div class="log-head">
+          <h3 id="log-title">작업 기록</h3>
+          <p class="hint" id="notis-caption"></p>
+          <div class="radios log-filter" role="radiogroup" aria-label="작업 기록 보기">
+            <label class="radio"><input type="radio" name="log-filter" value="all" checked><span>전체</span></label>
+            <label class="radio"><input type="radio" name="log-filter" value="important"><span>주의와 오류</span><b class="badge" id="important-count" hidden>0</b></label>
+          </div>
+        </div>
+        <ul class="notis" id="notis" tabindex="0" aria-labelledby="log-title"></ul>
+        <p class="log-empty hint" id="log-empty">정리를 시작하면 로봇이 하는 일이 여기에 쌓여요.</p>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="section status" aria-label="로봇의 현재 상태와 조작">
         <div class="state-row">
           <span class="state-label" id="badge">확인 중</span>
           <span class="badge" id="step" hidden></span>
@@ -39,61 +75,92 @@
         </div>
         <div class="bar" id="progress" role="progressbar" aria-label="이번 정리 진행" aria-valuetext="상태 확인 중"><i id="bar-fill"></i></div>
         <p class="hint progress-note" id="progress-note">정리를 시작하면 물건 수를 알려 드려요.</p>
+
+        <!-- 조작은 상태와 한 면에. 실선 하나로 나눈다 -->
+        <div class="actions" role="group" aria-label="정리하기">
+          <div class="controls">
+            <button id="start" class="primary" disabled>정리 시작</button>
+            <button id="pause" disabled>일시정지</button>
+            <button id="resume" disabled>계속</button>
+            <button id="stop" disabled>중지</button>
+          </div>
+          <p class="hint controls-hint" id="controls-hint">먼저 로봇과 연결하고 있어요.</p>
+          <p class="command-msg" id="command-msg" role="status" hidden></p>
+        </div>
       </section>
 
-      <section class="section actions" aria-labelledby="controls-title">
-        <h2 id="controls-title">정리하기</h2>
-        <div class="controls">
-          <button id="start" class="primary" disabled>정리 시작</button>
-          <button id="pause" disabled>일시정지</button>
-          <button id="resume" disabled>계속</button>
-          <button id="stop" disabled>중지</button>
+      <section class="section estop-bar" aria-label="비상정지">
+        <p class="hint" id="emergency-hint">연결을 확인해야 비상정지를 보낼 수 있어요</p>
+        <div class="emergency-buttons">
+          <button id="estop" class="estop" disabled>비상정지</button>
+          <button id="release" disabled hidden>물건 놓기</button>
         </div>
-        <p class="hint controls-hint" id="controls-hint">먼저 로봇과 연결하고 있어요.</p>
-        <p class="command-msg" id="command-msg" role="status" hidden></p>
       </section>
     </div>
-
-    <section class="cams" aria-label="카메라 화면">
-      <div class="cam">
-        <h2>책상 전체</h2>
-        <div class="cam-frame stale">
-          <img id="cam-head" alt="책상 전체를 보는 카메라 화면">
-          <div class="overlay" id="overlay"></div>
-          <span class="cam-note" id="note-head" role="status">영상을 불러오고 있어요.</span>
-        </div>
-      </div>
-      <div class="cam">
-        <h2>로봇 손</h2>
-        <div class="cam-frame stale">
-          <img id="cam-wrist" alt="로봇 손끝 카메라 화면">
-          <span class="cam-note" id="note-wrist" role="status">영상을 불러오고 있어요.</span>
-        </div>
-      </div>
-    </section>
-
-    <!-- 알림은 칸막이 없이 줄과 실선으로. 주의·오류 모음은 노란 띠(Banner) 아래 펼쳐 본다 -->
-    <section class="section notis-card" aria-labelledby="notis-title">
-      <div class="section-head"><h2 id="notis-title">알림</h2><p class="hint" id="notis-caption">아직 알림이 없어요.</p></div>
-      <details class="important-notis" id="important-notis" hidden>
-        <summary><span id="important-summary">주의와 오류 알림</span><span class="important-preview" id="important-preview" hidden></span></summary>
-        <div class="banner-content">
-          <p class="hint">이전에 받은 알림도 포함해요. 현재 상태는 화면 위에서 확인해 주세요.</p>
-          <ul class="notis" id="important-list" tabindex="0" aria-label="주의와 오류 알림 내역"></ul>
-        </div>
-      </details>
-      <ul class="notis" id="notis" tabindex="0" aria-label="최근 알림"></ul>
-      <button class="notis-toggle ghost" id="notis-toggle" aria-expanded="false" aria-controls="notis" hidden>전체 알림 보기</button>
-    </section>
   </main>
 
-  <div class="estop-bar">
-    <p id="emergency-hint">연결을 확인해야 비상정지를 보낼 수 있어요</p>
-    <div class="emergency-buttons">
-      <button id="estop" disabled>비상정지</button>
-      <button id="release" disabled hidden>물건 놓기</button>
+  <!-- 설정 드로어: 오른쪽에서 열리는 창. 저장은 PUT /api/settings -->
+  <dialog class="drawer" id="settings" aria-labelledby="settings-title">
+    <div class="drawer-head">
+      <div>
+        <h2 id="settings-title">설정</h2>
+        <p class="hint">저장하면 다음 정리부터 적용돼요.</p>
+      </div>
+      <button class="icon icon-btn close" id="close-settings" type="button" aria-label="설정 닫기"></button>
     </div>
-  </div>
+    <div class="drawer-body">
+      <div class="locked show" id="locked" role="status">로봇 상태와 저장된 설정을 확인하고 있어요.</div>
+      <form class="settings-form" id="form" onsubmit="return false">
+        <fieldset class="field">
+          <legend>정리할 물건</legend>
+          <p class="hint">선택한 물건만 정리해요.</p>
+          <div class="check-groups" id="objects"></div>
+        </fieldset>
+        <fieldset class="field">
+          <legend>집는 순서</legend>
+          <p class="hint">앞에 있는 물건부터 집어요. 키 큰 물건을 먼저 집어야 팔이 다른 물건에 걸리지 않아요. 꺼 둔 물건은 회색으로 보여요.</p>
+          <ol class="order" id="order" aria-label="집는 순서"></ol>
+          <button type="button" class="ghost order-reset" id="order-reset" disabled>기본 순서로 되돌리기</button>
+        </fieldset>
+        <fieldset class="field">
+          <legend>속도</legend>
+          <p class="hint">처음 쓰거나 주변에 사람이 있으면 느리게 두는 편이 안전해요.</p>
+          <div class="radios">
+            <label class="radio"><input type="radio" name="speed" value="normal" disabled><span>보통</span></label>
+            <label class="radio"><input type="radio" name="speed" value="slow" disabled><span>느리게</span></label>
+          </div>
+        </fieldset>
+        <div class="field">
+          <label for="retries">다시 시도 횟수</label>
+          <p class="hint">물건을 집지 못했을 때 몇 번 더 해볼지 정해요.</p>
+          <select id="retries" disabled>
+            <option value="0">다시 시도하지 않기</option>
+            <option value="1">1번 더</option>
+            <option value="2">2번 더</option>
+            <option value="3">3번 더</option>
+          </select>
+        </div>
+      </form>
+      <section class="bins-section" aria-labelledby="bins-title">
+        <h3 id="bins-title">수거함 안내</h3>
+        <p class="hint">아래와 같이 나눠 담아요. 통 위치를 바꾸려면 관리자에게 알려 주세요.</p>
+        <table class="bins">
+          <thead><tr><th scope="col">물건</th><th scope="col">들어가는 통</th></tr></thead>
+          <tbody id="bins"></tbody>
+        </table>
+      </section>
+    </div>
+    <div class="drawer-foot">
+      <div class="save-row">
+        <p class="save-msg" id="save-msg" role="status">저장된 설정을 불러오고 있어요.</p>
+        <button id="save" class="primary" type="button" disabled>설정 저장</button>
+      </div>
+      <div class="drawer-estop">
+        <p class="hint" id="drawer-emergency-hint">설정 중에도 위험하면 바로 누르세요.</p>
+        <button id="drawer-estop" class="estop" type="button" disabled>비상정지</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog class="ask" id="ask" aria-labelledby="ask-title" aria-describedby="ask-text">
     <div class="ask-body">

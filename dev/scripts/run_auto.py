@@ -113,10 +113,13 @@ PLAN = {"tape": "office", "bottle": "trash", "pen": "pen", "eraser": "pen", "pap
 PART_POLICY = {"stepS": "step", "stepM": "step", "stepL": "step"}  # 계단 부품 3종은 정책 하나 (act_pick_step_<--part_ver>)  # YOLO 클래스 → 수거함 (정책은 act_pick_<클래스>)
 # 물체 묶음별 실행 기본값 (명령에서 --n_action_steps/--start_grip/--max_dps를 주면 고른 물체 전부에 그 값). 11/20 부품 실물에서 정함
 #  steps: 예측별 실행 동작 수, grip: 시작 전 그리퍼(None=그대로, 시연은 약 1에서 시작), dps: 관절 최대 속도(None=제한 없음)
-#  bg: 작업 구역 밖 배경 덮기 (BG_RECTS). 사무용품은 실물 확인 전이라 끔
-#  pf: 백그라운드 예측 (Prefetcher). 부품은 11/20 실물 확인, 사무용품은 실물 확인 전이라 끔
-RUN_OPTS = {"office": {"steps": (60, 30, 20), "grip": None, "dps": None, "bg": False, "pf": False},
+#  bg: 책상 너머 배경 덮기 (BG_RECTS). 사무용품은 11/6 기준 화면으로
+#  pf: 백그라운드 예측 (Prefetcher, 묶음 전환 섞기 포함)
+RUN_OPTS = {"office": {"steps": (60, 20), "grip": 1.0, "dps": 180.0, "bg": True, "pf": True},  # 11/20 펜·물병 비교 (전엔 60 30 20, 나머지 끔). 시연 속도가 부품보다 조금 빨라 상한 180
             "part": {"steps": (100, 20), "grip": 1.0, "dps": 150.0, "bg": True, "pf": True}}  # 11/20 P2: 백그라운드 예측이면 0.67초마다 다시 봐도 안 멈춤. 없이 100 50은 멈춘 뒤 따라잡으며 너무 뻗음
+# 물체별 접근 모드 (coarse-to-fine) 기본값: 물체 → 접근 뒤 좌우 회전 묶기 폭(도, None = 접근만). 여기 없는 물체는 전체 ACT
+# 11/20 같은 자리 3곳: 종이 전체 ACT 1/3, 접근 1/3(양옆 바깥으로 빗나감), 접근 + 묶기 3도 2/3 / 지우개 전체 ACT 1/3, 접근 2/3, 묶기 더하면 이상
+CLASS_APPROACH = {"paper": 3.0, "eraser": None}
 EMPTY_GRIP = 2.5  # 그리퍼가 이보다 닫혀 있으면 빈손 (펜을 쥐어도 3.9). 그리퍼 다시 캘리브레이션하면 다시 볼 것
 EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4}
 LIFT_EXTRA = {"stepS": 15, "stepM": 15, "stepL": 15}  # 쥔 뒤 어깨를 이만큼(도) 더 들어 올림. 부품 시연은 쥔 뒤 5도만 들어서(펜 15.5, 지우개 12) 정책도 거의 안 듦 (11/13)  # 얇은 부품은 쥐어도 1.7 (시연 45개 모두), 빈손 끝까지 닫으면 약 1
@@ -320,14 +323,17 @@ def plan_chunks(policy, post, steps, idle_skip=True):
     policy.predict_action_chunk = wrapped
 
 
+BLEND_STEPS = 10  # 묶음 전환 때 섞는 동작 수 (30Hz에서 0.33초). 0 = 섞지 않음
+
+
 class Prefetcher:
     """백그라운드 예측 (11/20): 다음 동작 묶음을 미리 다른 스레드에서 예측해서 CPU 추론 멈춤(약 270ms)을 없앰.
     지금 묶음의 n_exec개를 다 쓰기 lead스텝 전에 그 순간 화면으로 예측을 시작 → 예측 중에도 지금 묶음의 남은 동작(최대 100개)을 계속 실행
     → 끝나면 예측을 시작한 뒤 지나간 스텝 수만큼 새 묶음 앞을 건너뛰고 이어서 실행 (lerobot async inference와 같은 생각, 노트북 안에서)
     n_exec·시작 대기 건너뛰기는 plan_chunks가 감싼 predict_action_chunk가 그대로 정함"""
 
-    def __init__(self, policy, pre, post, fps):
-        self.policy, self.pre, self.post, self.fps = policy, pre, post, fps
+    def __init__(self, policy, pre, post, fps, blend=BLEND_STEPS):
+        self.policy, self.pre, self.post, self.fps, self.blend = policy, pre, post, fps, blend
         self.dev = torch.device(policy.config.device)
         self.chunk, self.i, self.n_exec = None, 0, 0
         self.job, self.launch_i, self.infer_s = None, 0, 0.3  # 진행 중인 예측 (스레드, 결과), 시작한 시점의 i, 최근 예측 시간
@@ -363,7 +369,12 @@ class Prefetcher:
             raise res["err"]
         chunk, n_exec = res["out"]
         skip = min(self.i - self.launch_i, len(chunk) - 1)  # 예측에 쓴 화면 이후 이미 실행한 만큼 건너뜀
-        self.chunk, self.n_exec, self.i = chunk[skip:], n_exec, 0
+        new, old = chunk[skip:].clone(), self.chunk[self.i:]
+        m = min(self.blend, len(old), len(new))  # 묶음 전환 섞기 (11/20): 팔이 계획보다 뒤처진 만큼 새 묶음 첫 동작이 어긋나 움찔 → 이전 묶음 남은 동작에서 천천히 넘어감
+        if m:
+            w = torch.arange(1, m + 1, dtype=new.dtype)[:, None] / (m + 1)  # 1/(m+1) → m/(m+1)
+            new[:m] = (1 - w) * old[:m] + w * new[:m]
+        self.chunk, self.n_exec, self.i = new, n_exec, 0
         return True
 
     def next(self, frame):
@@ -385,7 +396,7 @@ class Prefetcher:
         return a
 
 
-def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False):
+def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, pan_hold=None):
     """정책으로 seconds초 구동. 스페이스로 조기 종료. 물체를 쥐면 LIFT_ACTIONS만큼 더 돌려 들어올린 뒤 끝냄.
     반환: (눌린 키 ' '/'q'/None, 쥐었으면 그때 명령하던 그리퍼 값 아니면 None)
     poll_key: 키 입력 대신 쓸 함수 (웹 UI가 ' '/'q'를 넘김). ESTOP이 켜지면 바로 멈춤
@@ -436,6 +447,9 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
             act = make_robot_action(pf.next(frame) if pf else predict_action(frame, policy, torch.device(policy.config.device), pre, post,
                                                                              policy.config.use_amp), features)
             act["shoulder_pan.pos"] += pan_offset  # 모델이 좌우로 한쪽에 치우칠 때 보정
+            if pan_hold:  # 접근 뒤 좌우 회전 묶기: (중심, 허용 폭). 종이가 접근은 맞는데 ACT가 바깥쪽으로 더 돌려 놓침 (11/20)
+                c, tol = pan_hold
+                act["shoulder_pan.pos"] = min(c + tol, max(c - tol, act["shoulder_pan.pos"]))
             for m, v in (extra or {}).items():  # 그 밖의 관절 보정 (reach_fix: 덜/더 뻗기)
                 act[m] += v
             last = seg[0][1]  # 직전 목표
@@ -694,7 +708,16 @@ def opts_label(steps, grip, dps, bg=False, pf=False):
 
 def run_meta(args, name):
     """시도마다 남기는 버전·옵션. 보고서에서 어떤 조건의 결과인지 이 칸들로 구분"""
-    return [ckpt_path(name, args.step, args.ver), args.fps, opts_label(*run_opts(args, name)), args.smooth, args.seconds, args.yolo, COMMIT]
+    on, hold = approach_opts(args, name)
+    ap = (f" ap{args.approach_lead}" if on else "") + (f" ph{hold:g}" if on and hold is not None else "")  # 접근 모드, 접근 뒤 좌우 회전 묶기
+    return [ckpt_path(name, args.step, args.ver), args.fps, opts_label(*run_opts(args, name)) + ap, args.smooth, args.seconds, args.yolo, COMMIT]
+
+
+def approach_opts(args, name):
+    """이 물체에 접근 모드를 쓸지, 접근 뒤 좌우 회전 묶기 폭(도, None=안 묶음)"""
+    if args.approach == "off" or (args.approach == "auto" and name not in CLASS_APPROACH):
+        return False, None
+    return True, args.pan_hold if args.pan_hold is not None else CLASS_APPROACH.get(name)
 
 
 def choose_classes(only):
@@ -728,14 +751,14 @@ def main():
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--no_idle_skip", action="store_true", help="시작 대기 건너뛰기 끄기 (비교 영상용: v5 10만이 출발 못 하던 상태 재현)")
     ap.add_argument("--n_action_steps", type=int, nargs="+", default=None, help="ACT 동작 묶음 중 실행할 개수(1~100). 30~50이면 가까이 가서 다시 보고 보정. "
-                    "여러 개면 예측 순서대로 (마지막 값 반복). 생략하면 RUN_OPTS: 사무용품 60 30 20 (11/13), 부품 100 30 20 (11/20)")
+                    "여러 개면 예측 순서대로 (마지막 값 반복). 생략하면 RUN_OPTS: 사무용품 60 20, 부품 100 20 (11/20)")
     ap.add_argument("--pan_offset", type=float, default=None, help="정책 shoulder_pan 출력에 더할 값. 생략하면 클래스별 PAN_OFFSET (늘 한쪽으로 빗나갈 때)")
     ap.add_argument("--mask_others", action="store_true", help="여러 물체를 둘 때, 정책 입력 head 화면에서 지금 집는 물체 외의 물체를 책상 색으로 가림. 첫 화면은 outputs/masked_head.jpg")
     ap.add_argument("--soft_start", type=float, default=1.0, help="부드러운 출발: 처음 이 초 동안 평활을 강하게(0.1→0.3) 해서 천천히 출발. 0 = 끔 (11/13 버전 비교 측정은 0). 웹 앱도 1초")
-    ap.add_argument("--max_dps", type=float, default=None, help="관절별 최대 속도(도/초), 전체 구간. 0 = 끔. 생략하면 RUN_OPTS (부품 150, 사무용품 끔). 부품 시연 상위 0.1%%: wrist_flex 260, 나머지 55~130")
-    ap.add_argument("--start_grip", type=float, default=None, help="정책 시작 전 그리퍼를 이 값으로. -1 = 끔. 생략하면 RUN_OPTS (부품 1, 사무용품 끔). 시연 시작은 거의 모두 약 1, home은 13.9")
-    ap.add_argument("--bg", choices=["on", "off"], default=None, help="책상 너머 위쪽 띠(바닥 슬리퍼·오른쪽 위 사람 자리) 정책 입력을 시연 화면으로 덮기. 생략하면 RUN_OPTS (부품 on, 사무용품 off). 첫 화면 outputs/bg_head.jpg")
-    ap.add_argument("--prefetch", choices=["on", "off"], default=None, help="백그라운드 예측: 다음 동작 묶음을 미리 예측해 CPU 추론 멈춤(약 270ms) 없앰. 생략하면 RUN_OPTS (부품 on, 사무용품 off)")
+    ap.add_argument("--max_dps", type=float, default=None, help="관절별 최대 속도(도/초), 전체 구간. 0 = 끔. 생략하면 RUN_OPTS (부품 150, 사무용품 180). 부품 시연 상위 0.1%%: wrist_flex 260, 나머지 55~130")
+    ap.add_argument("--start_grip", type=float, default=None, help="정책 시작 전 그리퍼를 이 값으로. -1 = 끔. 생략하면 RUN_OPTS (둘 다 1). 시연 시작은 거의 모두 약 1, home은 13.9")
+    ap.add_argument("--bg", choices=["on", "off"], default=None, help="책상 너머 위쪽 띠(바닥 슬리퍼·오른쪽 위 사람 자리) 정책 입력을 시연 화면으로 덮기. 생략하면 RUN_OPTS (둘 다 on). 첫 화면 outputs/bg_head.jpg")
+    ap.add_argument("--prefetch", choices=["on", "off"], default=None, help="백그라운드 예측: 다음 동작 묶음을 미리 예측해 CPU 추론 멈춤(약 270ms) 없앰. 생략하면 RUN_OPTS (둘 다 on)")
     ap.add_argument("--smooth", type=float, default=0.3, help="동작 평활 (1=끔, 작을수록 부드럽지만 늦게 따라감). 10k 체크포인트 기준 0.3이면 시연 데이터 수준")
     ap.add_argument("--no_pan_fit", action="store_true", help="위치별 좌우 회전 보정(PAN_FIT) 끄기 (비교 시험용)")
     ap.add_argument("--calib", action="store_true", help="보정 모드: 시도마다 빗나간 쪽(좌/우/앞/뒤)을 입력하면 configs/robot/calib.json 보정표가 고쳐짐")
@@ -746,8 +769,11 @@ def main():
     ap.add_argument("--collect", action="store_true", help="교정(i)·성공 시도 저장 모드. 맨 위 설명 참고")
     ap.add_argument("--knn", action="store_true", help="정책 대신 가장 가까운 시연 재생 (비교 기준). 맨 위 설명 참고")
     ap.add_argument("--knn_from", nargs="+", default=["v2", "demo"], choices=["v2", "demo"], help="--knn에 쓸 시연: v2(10/30), demo(11/6). 날짜별 차이 확인용")
-    ap.add_argument("--approach", action="store_true", help="coarse-to-fine 시험: YOLO 위치로 접근 자세(configs/robot/approach_fit_lead<N>.json, approach_map.py)까지 먼저 옮긴 뒤 ACT가 이어서 집음. 기록은 run_log_approach.csv")
+    ap.add_argument("--approach", nargs="?", const="all", default="auto", choices=["auto", "all", "off"],
+                    help="coarse-to-fine: YOLO 위치로 접근 자세(configs/robot/approach_fit_lead<N>.json, approach_map.py)까지 먼저 옮긴 뒤 ACT가 이어서 집음. "
+                         "생략(auto) = CLASS_APPROACH 물체(종이·지우개)만, --approach = 전부 (기록 run_log_approach.csv), --approach off = 안 씀")
     ap.add_argument("--approach_lead", type=int, default=45, choices=[30, 45, 60], help="--approach에서 접근 자세 = 시연에서 쥐기 시작 몇 프레임 전 자세 (30Hz). 클수록 물체에서 멀리 멈춤. 90은 시연마다 너무 달라 안 씀")
+    ap.add_argument("--pan_hold", type=float, default=None, help="접근 모드에서 접근 뒤 ACT의 좌우 회전(shoulder_pan)을 접근 자세 ± 이 도 안으로 묶음. 생략하면 CLASS_APPROACH (종이 3, 지우개 안 묶음)")
     ap.add_argument("--part_ver", default=PART_VER, help="부품(stepS·M·L) 공용 정책 버전: k5/k10/k15 = 길이별 시연 5/10/15개로 학습")
     ap.add_argument("--part_step", default=PART_STEP, help="부품 정책 스텝 (010000, 020000)")
     ap.add_argument("--use_policy", choices=list(PLAN), help="교차 시험: 탐지된 물체와 상관없이 이 물체의 정책으로 집음 (새 물체·다른 물체 일반화 확인). 기록은 run_log_cross.csv")
@@ -767,9 +793,10 @@ def main():
     if args.use_policy:
         LOG = LOG.with_name("run_log_cross.csv")  # 측정 기록과 섞이지 않게
     approach = {}
-    if args.approach:
-        LOG = LOG.with_name("run_log_approach.csv")
+    if args.approach != "off":  # auto(기본)도 종이·지우개에 씀
         approach = json.loads(Path(f"configs/robot/approach_fit_lead{args.approach_lead}.json").read_text(encoding="utf-8"))
+    if args.approach == "all":
+        LOG = LOG.with_name("run_log_approach.csv")
     if args.stats:
         print(f"{LOG}: {fmt(file_rates())}")
         if LOG.exists():
@@ -851,7 +878,8 @@ def main():
                 print(f"\n{name} ({conf:.2f}, x={(box[0] + box[2]) // 2}, y={(box[1] + box[3]) // 2}) → act_pick_{name} {step} 실행, "
                       f"pan 보정 {pan:+.1f}도, 거리 보정 {reach:+.0f}px. 스페이스=지금 놓기, q=이번 시도 중단")
                 pre = False
-                if approach and name in approach and any(box):
+                ap_on, ap_hold = approach_opts(args, name)
+                if ap_on and name in approach and any(box):
                     from approach_map import predict as approach_pose
                     target = {f"{j}.pos": v for j, v in approach_pose(approach[name], ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)).items()}
                     target["gripper.pos"] = approach[name]["grip"]
@@ -875,7 +903,8 @@ def main():
                     k, hold = run_policy(robot, *policies[name], features, args.seconds, args.fps, args.smooth, pan,
                                          extra=reach_fix(name, reach), rec=rec, steps=steps_plan, idle_skip=not args.no_idle_skip, soft=args.soft_start, max_dps=dps, bg=bg_fill[name in PART_POLICY] if bg_on else None, prefetch=pf_on,
                                          mask=[b for _, _, b in found if b != box] if args.mask_others else None, preopened=pre,
-                                         empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP))
+                                         empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP),
+                                         pan_hold=(target["shoulder_pan.pos"], ap_hold) if pre and ap_hold is not None else None)
                 if args.collect and k in INTERVENE:
                     frames, grip = takeover(robot, teleop, features)
                     keep = bool(frames) and input("쥐고 들어 올렸나요? 저장하고 수거함으로 y / 버리기 n: ").strip().lower() == "y"

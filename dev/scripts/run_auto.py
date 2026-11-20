@@ -267,8 +267,8 @@ def missed(g, fps, preopened=False, empty=EMPTY_GRIP):
 
 
 RL_SECONDS = 14  # 강화학습 한 시도 최대 시간(초): 테이프에 못 다가가고 집을락말락 반복하면 끊음 (11/20). 기록의 성공 시도는 복귀 포함 중앙 15.7초
-LIFT_CHECK_PX = 30  # 들어 올린 뒤 이 거리(px) 안에 같은 물체가 책상에 그대로 보이면 못 들었다고 봄
 RL_LIFT_DEG = 15  # 강화학습 판정용 고정 들기(도). 부품 LIFT_EXTRA와 같음
+FOLLOW_DEG, FOLLOW_PX = 10, 12  # 판정: 10도 더 들었을 때 물체가 화면에서 12px 넘게 위로 따라오면 쥔 것 (11/20: 밀려서 원래 자리를 벗어난 테이프를 성공으로 오판)
 
 MASK_PAD = 10  # 가릴 때 박스 바깥 여유(px). 그림자·박스 오차까지 덮게
 
@@ -1089,16 +1089,30 @@ def main():
                     now = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
                     move_to(robot, {**now, "shoulder_lift.pos": now["shoulder_lift.pos"] - lift_deg, "gripper.pos": hold}, 1.0, ease=True)
                 lifted = None  # 강화학습 판정: 들어 올린 상태에서 ① 그리퍼가 아직 쥐고 있고 ② 물체가 원래 책상 자리에 없어야 성공
-                if args.rl and hold is not None:  # 11/20: 빈 그리퍼를 반쯤 닫고 멈추거나 걸리기만 해도 그리퍼 값으로는 쥠으로 보임
-                    obs_now = robot.get_observation()
-                    still_held = obs_now["gripper.pos"] > EMPTY_GRIP_BY.get(name, EMPTY_GRIP)
-                    left = [d for d in detect_all(model, obs_now["head"], {name})
-                            if np.hypot((d[2][0] + d[2][2] - box[0] - box[2]) / 2, (d[2][1] + d[2][3] - box[1] - box[3]) / 2) < LIFT_CHECK_PX]
-                    lifted = still_held and not left
-                    why = "" if lifted else ("들다가 놓침" if not still_held else f"{name}이(가) 책상 원래 자리에 그대로 있음 (걸리기만 했거나 빈 그리퍼)")
-                    print(f"들어 올림 확인: 그리퍼 {obs_now['gripper.pos']:.1f}, 원래 자리 {'비었음' if not left else '물체 있음'} → {'성공' if lifted else '실패: ' + why}")
-                    chk = Path("outputs/rl/checks"); chk.mkdir(parents=True, exist_ok=True)  # 판정 확인용 화면
-                    cv2.imwrite(str(chk / f"{datetime.now():%m%d_%H%M%S}_{name}_{'ok' if lifted else 'fail'}.jpg"), cv2.cvtColor(obs_now["head"], cv2.COLOR_RGB2BGR))
+                if args.rl and hold is not None:  # 11/20: 빈 그리퍼를 반쯤 닫고 멈추거나, 걸리기만 하거나, 밀기만 해도 그리퍼 값·원래 자리로는 속음
+                    # 따라 올라오나 보기: 지금 화면 → 10도 더 들기 → 다시 화면. 쥐었으면 테이프가 그리퍼와 같이 위로(y 감소), 책상에 있으면 그대로
+                    def find(img):
+                        d = detect_all(model, img, {name})
+                        return min(d, key=lambda t: -t[1])[2] if d else None
+                    obs1 = robot.get_observation(); b1 = find(obs1["head"])
+                    now = {k: v for k, v in obs1.items() if k.endswith(".pos")}
+                    move_to(robot, {**now, "shoulder_lift.pos": now["shoulder_lift.pos"] - FOLLOW_DEG, "gripper.pos": hold}, 0.6, ease=True)  # 그리퍼는 쥔 명령값 유지
+                    time.sleep(0.2)
+                    obs2 = robot.get_observation(); b2 = find(obs2["head"])
+                    still_held = obs2["gripper.pos"] > EMPTY_GRIP_BY.get(name, EMPTY_GRIP)
+                    if b1 is not None and b2 is not None:
+                        dy = (b1[1] + b1[3]) / 2 - (b2[1] + b2[3]) / 2   # 위로 움직인 px (+ = 따라 올라옴)
+                        moved = dy > FOLLOW_PX
+                        seen = f"테이프 위로 {dy:+.0f}px"
+                    else:  # 그리퍼에 가려 안 보임 = 대개 쥐고 있음. 들기 전엔 보였는데 들고 나서 사라져도 같음
+                        moved = b2 is None
+                        seen = "들고 나서 안 보임" if b2 is None else "들기 전엔 안 보임"
+                    lifted = still_held and moved
+                    why = "" if lifted else ("들다가 놓침" if not still_held else f"{name}이(가) 따라 올라오지 않음 (책상에 있음: 걸리거나 밀기만 함)")
+                    print(f"들어 올림 확인: 그리퍼 {obs2['gripper.pos']:.1f}, {seen} → {'성공' if lifted else '실패: ' + why}")
+                    chk = Path("outputs/rl/checks"); chk.mkdir(parents=True, exist_ok=True)  # 판정 확인용 화면 (왼쪽 = 들기 전, 오른쪽 = 10도 더 든 뒤)
+                    cv2.imwrite(str(chk / f"{datetime.now():%m%d_%H%M%S}_{name}_{'ok' if lifted else 'fail'}.jpg"),
+                                cv2.cvtColor(np.hstack([obs1["head"], obs2["head"]]), cv2.COLOR_RGB2BGR))
                 if args.reset and lifted:  # 자동 리셋: 다른 칸으로 옮겨 놓고 (아래 release_and_home이 놓고 home)
                     xy = pick_reset_cell(box)
                     print(f"[리셋] {name}을(를) 화면 ({xy[0]:.0f}, {xy[1]:.0f}) 칸으로 옮겨 놓음")

@@ -657,7 +657,7 @@ def approach_move(robot, target):
 
 
 # 강화학습 자동 리셋 (11/20): 성공하면 그 자리에 놓지 않고 9칸(check_head.MARKS, 측정 칸) 중 다른 칸으로 옮겨 놓음 → 사람 없이 여러 위치를 계속 시도
-RESET_CELLS = [(x, y) for y in (240, 345, 395) for x in (460, 305, 172)]
+RESET_CELLS = [(x, y) for y in (345, 395) for x in (460, 383, 305, 238, 172)]  # 로봇 가까운 줄(y 240)은 사각지대라 뺌 (11/20), 대신 가운데·앞줄을 5칸씩
 RESET_MIN_PX, RESET_JITTER = 80, 15  # 지금 자리에서 이만큼 먼 칸만, 칸 안에서 ±이만큼 흔듦
 PLACE_LEAD = 30  # 놓는 자세 = 접근 식(lead 30, 쥐기 1초 전 자세): 물체 바로 위 낮은 곳
 

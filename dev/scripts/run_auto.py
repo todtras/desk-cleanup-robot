@@ -680,6 +680,8 @@ def place_at(robot, fits, name, xy, hold):
     approach_move(robot, {**pose, "gripper.pos": hold})
 
 
+GRASP_CHECK = False  # 11/20: 11/06 v2 성공은 차이 ±7px 안이지만 오늘 v4 정상 성공도 -15px 근처 → 경계를 v4 기준으로 다시 정할 때까지 기록만
+GRASP_TOL = (5.0, 15.0)  # 성공해도 시연 쥐는 자세와 이보다 다르면 '다른 곳을 잡음' → 실패 (pan 도, 뻗기 px ≈ 자세 식 오차의 2배). 11/20: 시연은 테이프 아랫부분, 강화학습은 윗부분을 잡아도 들려서 성공 → 학습 혼란
 AUTO_FIX_LIMIT = (3.0, 15.0)  # 자동 보정 한 번에 고치는 최대 (pan 도, reach px). 쥐는 순간 자세 식 오차(테이프 pan 2.6도, 어깨·팔꿈치 4도대)보다 크게 튀지 않게
 
 
@@ -688,7 +690,7 @@ def auto_fix(name, xy, pose, used, fits0):
     pan: 실제 - 시연 = e → 새 Δpan = 쓴 Δpan - e. reach: 어깨·팔꿈치 차이를 REACH_SLOPE로 px 환산 (reach_fix(px) = -(a, b)·px 이므로
     차이 e를 지우는 px = (a·e_lift + b·e_elbow) / (a² + b²)) → 새 Δreach = 쓴 Δreach + px. 반환 (목표 [Δpan, Δreach], 오차 설명) 또는 (None, 이유)"""
     if not pose or name not in fits0:
-        return None, "닫은 순간 없음"
+        return None, "닫은 순간 없음", None
     from approach_map import predict
     demo = predict(fits0[name], xy)
     e_pan = pose["shoulder_pan.pos"] - demo["shoulder_pan"]
@@ -696,7 +698,8 @@ def auto_fix(name, xy, pose, used, fits0):
     a, b = REACH_SLOPE.get(name, (0.0, 0.0))
     px = (a * e_l + b * e_e) / (a * a + b * b) if a or b else 0.0
     fix = np.array([-np.clip(e_pan, -AUTO_FIX_LIMIT[0], AUTO_FIX_LIMIT[0]), np.clip(px, -AUTO_FIX_LIMIT[1], AUTO_FIX_LIMIT[1])])
-    return np.asarray(used, float) + fix, f"pan 차이 {e_pan:+.1f}도, 어깨 {e_l:+.1f} 팔꿈치 {e_e:+.1f} → 뻗기 {px:+.0f}px"
+    return (np.asarray(used, float) + fix, f"pan 차이 {e_pan:+.1f}도, 어깨 {e_l:+.1f} 팔꿈치 {e_e:+.1f} → 뻗기 {px:+.0f}px",
+            (e_pan, px))
 
 
 def pick_reset_cell(box, rng=np.random):
@@ -1107,6 +1110,16 @@ def main():
                     release_and_home(robot, PLAN[name])
                 if args.rl:  # 자동 판정: 쥠 감지 + 들어 올렸을 때 원래 자리에 물체가 없음 = 성공. Enter = 그대로, y/n = 고치기
                     auto = "y" if hold is not None and lifted is not False else "n"
+                    off_grasp, grasp_err = "", ""
+                    if auto == "y":  # 시연처럼 잡았나: 닫기 시작한 순간 자세 vs 시연에서 같은 위치를 쥐던 자세
+                        err = auto_fix(name, ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2), dict(CLOSE_POSE), [0, 0], fits0)[2]
+                        if err is not None:
+                            grasp_err = f"쥔 위치 pan {err[0]:+.1f}도 뻗기 {err[1]:+.0f}px"  # 시연 쥐는 자세와의 차이 (기록)
+                            print(f"[쥔 위치] 시연 자세와 차이: pan {err[0]:+.1f}도, 뻗기 {err[1]:+.0f}px")
+                            if GRASP_CHECK and (abs(err[0]) > GRASP_TOL[0] or abs(err[1]) > GRASP_TOL[1]):
+                                off_grasp = f"다른 곳 잡음(pan {err[0]:+.1f}도, 뻗기 {err[1]:+.0f}px)"
+                                auto = "n"
+                                print(f"들리긴 했지만 시연과 다른 곳을 잡음 → 실패로 처리: {off_grasp}")
                     if args.auto:  # 완전 자동: 묻지 않음. 시도 사이에 q를 누르면 끝냄
                         ok = auto
                         print(f"자동 판정: {'성공' if ok == 'y' else '실패'} ({len(session) + 1}번째 시도)")
@@ -1116,7 +1129,11 @@ def main():
                     ok = input("성공? (y/n, q=종료): ").strip().lower()
                 if ok in ("y", "n"):
                     reason = ""
-                    if ok == "n" and not args.auto:
+                    if args.rl and ok == "n" and off_grasp:
+                        reason = off_grasp
+                    elif args.rl and ok == "y" and grasp_err:
+                        reason = grasp_err  # 성공도 쥔 위치를 남김 → 경계(GRASP_TOL) 맞출 때 씀
+                    elif ok == "n" and not args.auto:
                         r = input(f"실패 이유 번호 또는 직접 입력 ({REASONS_HELP}) [빗나감 = 그리퍼가 물체보다 로봇 기준 어느 쪽]" +
                                   (" (Enter=건너뜀)" if args.rl else "") + ": ").strip()
                         reason = "+".join(REASONS.get(p.strip(), p.strip()) for p in r.split(","))  # "2, 9"처럼 여러 개 가능
@@ -1129,7 +1146,7 @@ def main():
                     session.append((tag({"class": name, "step": step, "fix": fix, "fps": args.fps, "n_action_steps": opts_label(*run_opts(args, name))}), ok))
                     if rl_a is not None:  # 보상 기록 (+ 학습이면 바로 갱신)
                         if ok == "n":  # 자동 보정: 닫기 시작한 순간 자세 vs 시연에서 같은 위치를 쥐던 자세 → 고칠 방향과 크기
-                            target, why = auto_fix(name, (cx, cy), dict(CLOSE_POSE), rl_a, fits0)
+                            target, why, _ = auto_fix(name, (cx, cy), dict(CLOSE_POSE), rl_a, fits0)
                             print(f"[자동 보정] {why}" + (f" → 목표 Δpan {target[0]:+.1f}, Δreach {target[1]:+.0f}" if target is not None else ""))
                             if target is not None:
                                 reason = (reason + " " if reason else "") + f"자동보정 dp={target[0]:.2f} dr={target[1]:.1f}"

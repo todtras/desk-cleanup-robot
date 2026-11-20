@@ -25,9 +25,9 @@ from ultralytics import YOLO  # noqa: E402
 from app.cleaner import BINS, OBJECTS, load_settings, SETTINGS_FILE  # noqa: E402
 
 LOG = Path("outputs/app_log.csv")  # 웹으로 돌린 시도 기록 (run_log.csv와 섞지 않음)
-FPS = {"normal": 15, "slow": 10}  # 속도 설정 → 정책 fps (15보다 빠르면 팔이 못 따라감)
-SECONDS = 30  # 정책 최대 시간 (보통 속도 기준, 느리게면 비례해서 늘림)
-STEPS = (60, 30, 20)  # 예측마다 실행할 동작 수 (run_auto 기본과 같음): 첫 예측을 길게 해 출발 움찔거림 없앰, 쥐기 가까이 갈수록 자주 다시 봄
+FPS = {"normal": 30, "slow": 15}  # 속도 설정 → 정책 fps. 11/20 run_auto 실물 측정이 모두 30 (전엔 15·10: 보간 전송 전엔 30을 못 따라감)
+SECONDS = 20  # 정책 최대 시간 (보통 속도 기준, 느리게면 비례해서 늘림). run_auto 기본과 같음
+# 예측별 실행 동작 수·그리퍼 닫기·속도 상한·배경 덮기·백그라운드 예측·물체별 접근은 run_auto와 같은 기본값 (ra.RUN_DEFAULTS → RUN_OPTS, CLASS_APPROACH)
 PICK_ORDER = ["bottle", "tape", "eraser", "pen", "paper"]  # 집는 순서 기본값: 키 큰 것부터 (5종을 같이 두면 다른 물체를 집으러 가다 물병에 걸림, 11/13). 설정 "order"로 바꿈
 # 다른 물체 가리기: 설정 "mask_others" (기본 켬). 시연은 물체 하나씩이라 여러 개 보이면 정책이 흔들림 (11/13)
 SOFT_START = 1.0  # 처음 1초는 천천히 출발 (시연 첫 동작이 빨라 사람 옆에서 위협적, 11/13)
@@ -49,9 +49,10 @@ class RealCleaner:
         self.step = step = step or self.settings.get("step", "010000")
         self.ver = ver = self.settings.get("ver", "v3")  # app_settings.json의 "ver" (run_auto --ver와 같은 값). v3 = 지우개·종이 v3, 나머지 v2
         logging.disable(logging.WARNING)  # 체크포인트마다 cuda 경고
-        self.policies = {o: ra.load_policy(ra.ckpt_path(o, step, ver), "cpu", STEPS[0])
+        self.policies = {o: ra.load_policy(ra.ckpt_path(o, step, ver), "cpu", ra.run_opts(ra.RUN_DEFAULTS, o)[0][0])
                          for o in ra.PLAN if o in BINS and Path(ra.ckpt_path(o, step, ver)).exists()}  # 화면에 이름·수거함이 정해진 물체만 (부품은 UI 반영 후)
         logging.disable(logging.NOTSET)
+        self.fits, self.fillers = ra.load_approach_fits(), ra.bg_fillers()  # 물체별 접근 식, 배경 덮기
         self.robot = robot or make_robot_from_config(
             draccus.decode(RobotConfig, yaml.safe_load(ra.CFG.read_text(encoding="utf-8"))["robot"]))
         self.features = {**hw_to_dataset_features(self.robot.observation_features, OBS_STR),
@@ -182,7 +183,7 @@ class RealCleaner:
         s = self.settings
         names = [o for o in self.policies if s["objects"].get(o, True)]
         fps = FPS.get(s.get("speed"), 15)
-        seconds = SECONDS * 15 / fps
+        seconds = SECONDS * 30 / fps
         skipped = []  # 포기한 물건 (이름, 박스): 다음 탐지에서 같은 자리면 건너뜀
         done = failed = 0
         self._set(state="cleaning", step="homing", current=None, message="처음 자세로 가는 중이에요",
@@ -208,11 +209,14 @@ class RealCleaner:
                 self._set(step="picking", current={"object": name, "bin": BINS[name], "attempt": attempt + 1},
                           message=f"{OBJECTS[name]} 집는 중 ({attempt + 1}번째)")
                 t0 = time.perf_counter()
+                pre, ap_pan = ra.prepare_pick(self.robot, name, box, ra.RUN_DEFAULTS, self.fits)  # 지우개·종이는 접근, 나머지는 그리퍼 닫기
+                if ra.ESTOP.is_set():
+                    return
                 key, hold = ra.run_policy(self.robot, *self.policies[name], self.features, seconds, fps, 0.3,
                                           ra.PAN_OFFSET.get(name, 0.0) + (s.get("pan_scale", 1.0) * ra.pan_fix(name, ra.step_label(name, self.step, self.ver), box) if s.get("pan_fit", True) else 0.0),
                                           extra=ra.reach_fix(name, ra.reach_px(name, ra.step_label(name, self.step, self.ver), box)), poll_key=lambda: "q" if self.cmd == "stop" else None,
-                                          steps=STEPS, soft=SOFT_START,
-                                          mask=[b for _, _, b in todo if b != box] if s.get("mask_others", True) else None)
+                                          soft=SOFT_START, mask=[b for _, _, b in todo if b != box] if s.get("mask_others", True) else None,
+                                          **ra.pick_kwargs(ra.RUN_DEFAULTS, name, pre, ap_pan, self.fillers))
                 if ra.ESTOP.is_set():
                     return
                 if hold is not None:

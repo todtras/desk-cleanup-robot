@@ -720,6 +720,46 @@ def approach_opts(args, name):
     return True, args.pan_hold if args.pan_hold is not None else CLASS_APPROACH.get(name)
 
 
+# 명령 옵션을 하나도 안 준 것과 같은 값 (웹 앱처럼 argparse 없이 run_opts·approach_opts·prepare_pick을 쓸 때)
+RUN_DEFAULTS = argparse.Namespace(n_action_steps=None, start_grip=None, max_dps=None, bg=None, prefetch=None,
+                                  approach="auto", pan_hold=None, approach_lead=45)
+
+
+def load_approach_fits(lead=45):
+    return json.loads(Path(f"configs/robot/approach_fit_lead{lead}.json").read_text(encoding="utf-8"))
+
+
+def bg_fillers():
+    """부품 여부 → 배경 덮기 함수"""
+    return {True: bg_filler("part"), False: bg_filler("office")}
+
+
+def prepare_pick(robot, name, box, args, fits):
+    """정책 실행 전 준비 (run_auto·웹 앱 공용). 물체별 접근 모드면 접근 자세로, 아니면 그리퍼를 시연 시작처럼 닫음.
+    반환: (접근했는지, 접근 자세의 shoulder_pan)"""
+    on, _ = approach_opts(args, name)
+    if on and name in fits and any(box):
+        from approach_map import predict as approach_pose
+        target = {f"{j}.pos": v for j, v in approach_pose(fits[name], ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)).items()}
+        target["gripper.pos"] = fits[name]["grip"]
+        print("[접근] " + " ".join(f"{k.split('.')[0][:5]} {v:+.0f}" for k, v in target.items()) + " 으로 이동 후 ACT")
+        approach_move(robot, target)
+        return True, target["shoulder_pan.pos"]
+    grip = run_opts(args, name)[1]
+    if grip is not None:  # 시연은 거의 모두 그리퍼 닫힘(약 1)에서 시작, home은 13.9 → 정책이 먼저 시작 자세로 돌아가며 꿈틀 (11/20)
+        cur = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
+        move_to(robot, {**cur, "gripper.pos": grip}, 0.5)
+    return False, None
+
+
+def pick_kwargs(args, name, pre, ap_pan, fillers):
+    """run_policy에 넘길 물체별 실행 옵션 (run_auto·웹 앱 공용)"""
+    steps, _, dps, bg_on, pf = run_opts(args, name)
+    hold = approach_opts(args, name)[1]
+    return dict(steps=steps, max_dps=dps, bg=fillers[name in PART_POLICY] if bg_on else None, prefetch=pf, preopened=pre,
+                empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP), pan_hold=(ap_pan, hold) if pre and hold is not None else None)
+
+
 def choose_classes(only):
     """시작할 때 집을 물체 고르기. --only가 있으면 그대로, 없으면 번호로 입력 (Enter = 전부)"""
     names = list(PLAN)
@@ -794,7 +834,7 @@ def main():
         LOG = LOG.with_name("run_log_cross.csv")  # 측정 기록과 섞이지 않게
     approach = {}
     if args.approach != "off":  # auto(기본)도 종이·지우개에 씀
-        approach = json.loads(Path(f"configs/robot/approach_fit_lead{args.approach_lead}.json").read_text(encoding="utf-8"))
+        approach = load_approach_fits(args.approach_lead)
     if args.approach == "all":
         LOG = LOG.with_name("run_log_approach.csv")
     if args.stats:
@@ -831,7 +871,7 @@ def main():
     robot = make_robot_from_config(draccus.decode(RobotConfig, cfg["robot"]))
     features = {**hw_to_dataset_features(robot.observation_features, OBS_STR),
                 **hw_to_dataset_features(robot.action_features, ACTION)}
-    bg_fill = {True: bg_filler("part"), False: bg_filler("office")}  # 부품 여부 → 배경 덮기 함수
+    bg_fill = bg_fillers()
     model = YOLO(args.yolo)
     LOG.parent.mkdir(exist_ok=True)
     rotate_old_log()
@@ -877,19 +917,7 @@ def main():
                     pan, reach = 0.0, 0.0
                 print(f"\n{name} ({conf:.2f}, x={(box[0] + box[2]) // 2}, y={(box[1] + box[3]) // 2}) → act_pick_{name} {step} 실행, "
                       f"pan 보정 {pan:+.1f}도, 거리 보정 {reach:+.0f}px. 스페이스=지금 놓기, q=이번 시도 중단")
-                pre = False
-                ap_on, ap_hold = approach_opts(args, name)
-                if ap_on and name in approach and any(box):
-                    from approach_map import predict as approach_pose
-                    target = {f"{j}.pos": v for j, v in approach_pose(approach[name], ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)).items()}
-                    target["gripper.pos"] = approach[name]["grip"]
-                    print("[접근] " + " ".join(f"{k.split('.')[0][:5]} {v:+.0f}" for k, v in target.items()) + " 으로 이동 후 ACT")
-                    approach_move(robot, target)
-                    pre = True
-                steps_plan, grip0, dps, bg_on, pf_on = run_opts(args, name)
-                if grip0 is not None and not pre:  # 시연은 거의 모두 그리퍼 닫힘(약 1)에서 시작, home은 13.9 → 정책이 먼저 시작 자세로 돌아가며 꿈틀 (11/20)
-                    cur = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
-                    move_to(robot, {**cur, "gripper.pos": grip0}, 0.5)
+                pre, ap_pan = prepare_pick(robot, name, box, args, approach)
                 t0 = time.perf_counter()
                 GRASP_POSE.clear()
                 rec = [] if args.collect else None
@@ -901,10 +929,9 @@ def main():
                     k, hold = run_replay(robot, actions, features[ACTION]["names"], args.fps)
                 else:
                     k, hold = run_policy(robot, *policies[name], features, args.seconds, args.fps, args.smooth, pan,
-                                         extra=reach_fix(name, reach), rec=rec, steps=steps_plan, idle_skip=not args.no_idle_skip, soft=args.soft_start, max_dps=dps, bg=bg_fill[name in PART_POLICY] if bg_on else None, prefetch=pf_on,
-                                         mask=[b for _, _, b in found if b != box] if args.mask_others else None, preopened=pre,
-                                         empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP),
-                                         pan_hold=(target["shoulder_pan.pos"], ap_hold) if pre and ap_hold is not None else None)
+                                         extra=reach_fix(name, reach), rec=rec, idle_skip=not args.no_idle_skip, soft=args.soft_start,
+                                         mask=[b for _, _, b in found if b != box] if args.mask_others else None,
+                                         **pick_kwargs(args, name, pre, ap_pan, bg_fill))
                 if args.collect and k in INTERVENE:
                     frames, grip = takeover(robot, teleop, features)
                     keep = bool(frames) and input("쥐고 들어 올렸나요? 저장하고 수거함으로 y / 버리기 n: ").strip().lower() == "y"
@@ -953,7 +980,7 @@ def main():
                            *meta]
                     log.writerow(row)
                     f.flush()
-                    session.append((tag({"class": name, "step": step, "fix": fix, "fps": args.fps, "n_action_steps": opts_label(steps_plan, grip0, dps, bg_on, pf_on)}), ok))
+                    session.append((tag({"class": name, "step": step, "fix": fix, "fps": args.fps, "n_action_steps": opts_label(*run_opts(args, name))}), ok))
                     if args.collect and ok == "y":
                         if hold is None:
                             print("쥠 감지가 안 되어 저장 안 함 (시도가 언제 끝났는지 알 수 없음)")

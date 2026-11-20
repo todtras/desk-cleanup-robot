@@ -56,6 +56,41 @@
   --section: 40px;         /* 큰 덩어리 사이 공백. DESIGN.md의 88px은 소개 페이지 기준이라 앱에서는 줄였다 */
 }
 
+/* 다크 모드 (11/20 팀장 추가): 기기 설정을 따르고, 머리말의 밝기 버튼으로 바꾸면 그 기기에 기억한다 (app.js initTheme).
+   토큰만 바꾼다. 검정 버튼은 흰 버튼으로, 상태 칸의 반전면은 밝은 면으로 뒤집힌다. 신호등 색은 그대로 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #0a0a0a;
+  --surface-soft: #1c1c1c;
+  --surface-dark: #f5f5f5;
+  --hairline: #262626;
+  --hairline-strong: #404040;
+  --ink: #fafafa;
+  --ink-deep: #ffffff;
+  --charcoal: #d4d4d4;
+  --body: #a3a3a3;
+  --mute: #6b6b6b;
+  --on-dark: #0a0a0a;
+  --on-dark-mute: rgba(0, 0, 0, .65);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --canvas: #0a0a0a;
+    --surface-soft: #1c1c1c;
+    --surface-dark: #f5f5f5;
+    --hairline: #262626;
+    --hairline-strong: #404040;
+    --ink: #fafafa;
+    --ink-deep: #ffffff;
+    --charcoal: #d4d4d4;
+    --body: #a3a3a3;
+    --mute: #6b6b6b;
+    --on-dark: #0a0a0a;
+    --on-dark-mute: rgba(0, 0, 0, .65);
+  }
+}
+
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 :focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
@@ -325,6 +360,23 @@ main {
   border-radius: var(--rounded-lg);
   padding: 24px 20px;
 }
+
+/* 다크 모드에서는 반전면이 밝은 면이라 안쪽 칸·선도 밝게 */
+:root[data-theme="dark"] .status:is([data-state="estop"], [data-state="error"], [data-state="offline"]) {
+  --surface-soft: #e5e5e5;
+  --hairline: #d4d4d4;
+  --hairline-strong: #a3a3a3;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .status:is([data-state="estop"], [data-state="error"], [data-state="offline"]) {
+    --surface-soft: #e5e5e5;
+    --hairline: #d4d4d4;
+    --hairline-strong: #a3a3a3;
+  }
+}
+
+/* 머리말의 밝기 버튼 */
+.top .theme { min-height: 36px; padding: 0 14px; }
 
 /* ---------- 조작 ---------- */
 .actions { display: grid; gap: 12px; align-self: start; }

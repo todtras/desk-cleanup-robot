@@ -117,9 +117,10 @@ PART_POLICY = {"stepS": "step", "stepM": "step", "stepL": "step"}  # 계단 부�
 #  pf: 백그라운드 예측 (Prefetcher, 묶음 전환 섞기 포함)
 RUN_OPTS = {"office": {"steps": (60, 20), "grip": 1.0, "dps": 180.0, "bg": True, "pf": True},  # 11/20 펜·물병 비교 (전엔 60 30 20, 나머지 끔). 시연 속도가 부품보다 조금 빨라 상한 180
             "part": {"steps": (100, 20), "grip": 1.0, "dps": 150.0, "bg": True, "pf": True}}  # 11/20 P2: 백그라운드 예측이면 0.67초마다 다시 봐도 안 멈춤. 없이 100 50은 멈춘 뒤 따라잡으며 너무 뻗음
-# 물체별 접근 모드 (coarse-to-fine) 기본값: 물체 → 접근 뒤 좌우 회전 묶기 폭(도, None = 접근만). 여기 없는 물체는 전체 ACT
-# 11/20 같은 자리 3곳: 종이 전체 ACT 1/3, 접근 1/3(양옆 바깥으로 빗나감), 접근 + 묶기 3도 2/3 / 지우개 전체 ACT 1/3, 접근 2/3, 묶기 더하면 이상
-CLASS_APPROACH = {"paper": 3.0, "eraser": None}
+# 물체별 접근 모드 (coarse-to-fine) 기본값: 물체 → 접근 뒤 관절 이동량 제한 {관절: (아래, 위)} (접근 자세 기준 도, None = 제한 없음), None = 접근만.
+# 여기 없는 물체는 전체 ACT. 11/20 같은 자리 3곳: 종이 전체 ACT 1/3, 접근 1/3(양옆 바깥으로 빗나감), 접근 + 좌우 ±3 2/3 / 지우개 전체 ACT 1/3, 접근 2/3, 묶기 더하면 이상
+# 테이프: 오후에 출발을 못 하고 시작 자세로 돌아감 → 접근 모드(너무 앞으로 뻗음), + shoulder_lift +20 제한도 잘 안 돼서 전체 ACT로 되돌림 (11/20)
+CLASS_APPROACH = {"paper": {"shoulder_pan": (-3.0, 3.0)}, "eraser": None}
 EMPTY_GRIP = 2.5  # 그리퍼가 이보다 닫혀 있으면 빈손 (펜을 쥐어도 3.9). 그리퍼 다시 캘리브레이션하면 다시 볼 것
 EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4}
 LIFT_EXTRA = {"stepS": 15, "stepM": 15, "stepL": 15}  # 쥔 뒤 어깨를 이만큼(도) 더 들어 올림. 부품 시연은 쥔 뒤 5도만 들어서(펜 15.5, 지우개 12) 정책도 거의 안 듦 (11/13)  # 얇은 부품은 쥐어도 1.7 (시연 45개 모두), 빈손 끝까지 닫으면 약 1
@@ -396,7 +397,7 @@ class Prefetcher:
         return a
 
 
-def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, pan_hold=None):
+def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, joint_hold=None):
     """정책으로 seconds초 구동. 스페이스로 조기 종료. 물체를 쥐면 LIFT_ACTIONS만큼 더 돌려 들어올린 뒤 끝냄.
     반환: (눌린 키 ' '/'q'/None, 쥐었으면 그때 명령하던 그리퍼 값 아니면 None)
     poll_key: 키 입력 대신 쓸 함수 (웹 UI가 ' '/'q'를 넘김). ESTOP이 켜지면 바로 멈춤
@@ -447,9 +448,12 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
             act = make_robot_action(pf.next(frame) if pf else predict_action(frame, policy, torch.device(policy.config.device), pre, post,
                                                                              policy.config.use_amp), features)
             act["shoulder_pan.pos"] += pan_offset  # 모델이 좌우로 한쪽에 치우칠 때 보정
-            if pan_hold:  # 접근 뒤 좌우 회전 묶기: (중심, 허용 폭). 종이가 접근은 맞는데 ACT가 바깥쪽으로 더 돌려 놓침 (11/20)
-                c, tol = pan_hold
-                act["shoulder_pan.pos"] = min(c + tol, max(c - tol, act["shoulder_pan.pos"]))
+            if joint_hold:  # 접근 뒤 관절 이동량 제한: (접근 자세, {관절: (아래, 위)}). 종이 좌우, 테이프 앞으로 뻗기 (11/20)
+                pose, spec = joint_hold
+                for j, (lo, hi) in spec.items():
+                    k, c = f"{j}.pos", pose[f"{j}.pos"]
+                    act[k] = min(c + hi, act[k]) if hi is not None else act[k]
+                    act[k] = max(c + lo, act[k]) if lo is not None else act[k]
             for m, v in (extra or {}).items():  # 그 밖의 관절 보정 (reach_fix: 덜/더 뻗기)
                 act[m] += v
             last = seg[0][1]  # 직전 목표
@@ -709,20 +713,26 @@ def opts_label(steps, grip, dps, bg=False, pf=False):
 def run_meta(args, name):
     """시도마다 남기는 버전·옵션. 보고서에서 어떤 조건의 결과인지 이 칸들로 구분"""
     on, hold = approach_opts(args, name)
-    ap = (f" ap{args.approach_lead}" if on else "") + (f" ph{hold:g}" if on and hold is not None else "")  # 접근 모드, 접근 뒤 좌우 회전 묶기
+    ap = (f" ap{args.approach_lead}" if on else "") + "".join(  # 접근 모드, 접근 뒤 이동량 제한 (예: ph3 = 좌우 ±3, lh20 = 어깨 +20까지)
+        f" {j[9]}h{hi:g}" for j, (lo, hi) in (hold or {}).items() if hi is not None)
     return [ckpt_path(name, args.step, args.ver), args.fps, opts_label(*run_opts(args, name)) + ap, args.smooth, args.seconds, args.yolo, COMMIT]
 
 
 def approach_opts(args, name):
-    """이 물체에 접근 모드를 쓸지, 접근 뒤 좌우 회전 묶기 폭(도, None=안 묶음)"""
+    """이 물체에 접근 모드를 쓸지, 접근 뒤 관절 이동량 제한 {관절: (아래, 위)} (None = 제한 없음). --pan_hold·--lift_hold가 기본값보다 우선"""
     if args.approach == "off" or (args.approach == "auto" and name not in CLASS_APPROACH):
         return False, None
-    return True, args.pan_hold if args.pan_hold is not None else CLASS_APPROACH.get(name)
+    hold = dict(CLASS_APPROACH.get(name) or {})
+    if args.pan_hold is not None:
+        hold["shoulder_pan"] = (-args.pan_hold, args.pan_hold)
+    if args.lift_hold is not None:
+        hold["shoulder_lift"] = (None, args.lift_hold)
+    return True, hold or None
 
 
 # 명령 옵션을 하나도 안 준 것과 같은 값 (웹 앱처럼 argparse 없이 run_opts·approach_opts·prepare_pick을 쓸 때)
 RUN_DEFAULTS = argparse.Namespace(n_action_steps=None, start_grip=None, max_dps=None, bg=None, prefetch=None,
-                                  approach="auto", pan_hold=None, approach_lead=45)
+                                  approach="auto", pan_hold=None, lift_hold=None, approach_lead=45)
 
 
 def load_approach_fits(lead=45):
@@ -736,7 +746,7 @@ def bg_fillers():
 
 def prepare_pick(robot, name, box, args, fits):
     """정책 실행 전 준비 (run_auto·웹 앱 공용). 물체별 접근 모드면 접근 자세로, 아니면 그리퍼를 시연 시작처럼 닫음.
-    반환: (접근했는지, 접근 자세의 shoulder_pan)"""
+    반환: (접근했는지, 접근 자세 {관절.pos: 값} 또는 None)"""
     on, _ = approach_opts(args, name)
     if on and name in fits and any(box):
         from approach_map import predict as approach_pose
@@ -744,7 +754,7 @@ def prepare_pick(robot, name, box, args, fits):
         target["gripper.pos"] = fits[name]["grip"]
         print("[접근] " + " ".join(f"{k.split('.')[0][:5]} {v:+.0f}" for k, v in target.items()) + " 으로 이동 후 ACT")
         approach_move(robot, target)
-        return True, target["shoulder_pan.pos"]
+        return True, target
     grip = run_opts(args, name)[1]
     if grip is not None:  # 시연은 거의 모두 그리퍼 닫힘(약 1)에서 시작, home은 13.9 → 정책이 먼저 시작 자세로 돌아가며 꿈틀 (11/20)
         cur = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
@@ -752,12 +762,12 @@ def prepare_pick(robot, name, box, args, fits):
     return False, None
 
 
-def pick_kwargs(args, name, pre, ap_pan, fillers):
+def pick_kwargs(args, name, pre, ap_pose, fillers):
     """run_policy에 넘길 물체별 실행 옵션 (run_auto·웹 앱 공용)"""
     steps, _, dps, bg_on, pf = run_opts(args, name)
     hold = approach_opts(args, name)[1]
     return dict(steps=steps, max_dps=dps, bg=fillers[name in PART_POLICY] if bg_on else None, prefetch=pf, preopened=pre,
-                empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP), pan_hold=(ap_pan, hold) if pre and hold is not None else None)
+                empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP), joint_hold=(ap_pose, hold) if pre and hold else None)
 
 
 def choose_classes(only):
@@ -813,7 +823,8 @@ def main():
                     help="coarse-to-fine: YOLO 위치로 접근 자세(configs/robot/approach_fit_lead<N>.json, approach_map.py)까지 먼저 옮긴 뒤 ACT가 이어서 집음. "
                          "생략(auto) = CLASS_APPROACH 물체(종이·지우개)만, --approach = 전부 (기록 run_log_approach.csv), --approach off = 안 씀")
     ap.add_argument("--approach_lead", type=int, default=45, choices=[30, 45, 60], help="--approach에서 접근 자세 = 시연에서 쥐기 시작 몇 프레임 전 자세 (30Hz). 클수록 물체에서 멀리 멈춤. 90은 시연마다 너무 달라 안 씀")
-    ap.add_argument("--pan_hold", type=float, default=None, help="접근 모드에서 접근 뒤 ACT의 좌우 회전(shoulder_pan)을 접근 자세 ± 이 도 안으로 묶음. 생략하면 CLASS_APPROACH (종이 3, 지우개 안 묶음)")
+    ap.add_argument("--pan_hold", type=float, default=None, help="접근 모드에서 접근 뒤 ACT의 좌우 회전(shoulder_pan)을 접근 자세 ± 이 도 안으로 묶음. 생략하면 CLASS_APPROACH (종이 3)")
+    ap.add_argument("--lift_hold", type=float, default=None, help="접근 모드에서 접근 뒤 shoulder_lift가 접근 자세 + 이 도보다 앞으로 못 뻗게. 생략하면 CLASS_APPROACH (기본 물체 없음, 11/20 테이프에 +20 시도)")
     ap.add_argument("--part_ver", default=PART_VER, help="부품(stepS·M·L) 공용 정책 버전: k5/k10/k15 = 길이별 시연 5/10/15개로 학습")
     ap.add_argument("--part_step", default=PART_STEP, help="부품 정책 스텝 (010000, 020000)")
     ap.add_argument("--use_policy", choices=list(PLAN), help="교차 시험: 탐지된 물체와 상관없이 이 물체의 정책으로 집음 (새 물체·다른 물체 일반화 확인). 기록은 run_log_cross.csv")
@@ -917,7 +928,7 @@ def main():
                     pan, reach = 0.0, 0.0
                 print(f"\n{name} ({conf:.2f}, x={(box[0] + box[2]) // 2}, y={(box[1] + box[3]) // 2}) → act_pick_{name} {step} 실행, "
                       f"pan 보정 {pan:+.1f}도, 거리 보정 {reach:+.0f}px. 스페이스=지금 놓기, q=이번 시도 중단")
-                pre, ap_pan = prepare_pick(robot, name, box, args, approach)
+                pre, ap_pose = prepare_pick(robot, name, box, args, approach)
                 t0 = time.perf_counter()
                 GRASP_POSE.clear()
                 rec = [] if args.collect else None
@@ -931,7 +942,7 @@ def main():
                     k, hold = run_policy(robot, *policies[name], features, args.seconds, args.fps, args.smooth, pan,
                                          extra=reach_fix(name, reach), rec=rec, idle_skip=not args.no_idle_skip, soft=args.soft_start,
                                          mask=[b for _, _, b in found if b != box] if args.mask_others else None,
-                                         **pick_kwargs(args, name, pre, ap_pan, bg_fill))
+                                         **pick_kwargs(args, name, pre, ap_pose, bg_fill))
                 if args.collect and k in INTERVENE:
                     frames, grip = takeover(robot, teleop, features)
                     keep = bool(frames) and input("쥐고 들어 올렸나요? 저장하고 수거함으로 y / 버리기 n: ").strip().lower() == "y"

@@ -38,6 +38,35 @@ const STEPS = {
 
 const ALL_BUTTONS = ["start", "pause", "resume", "stop", "estop", "release"];
 
+/* ---------- 다크 모드 (11/20 팀장 추가) ----------
+ * 기본은 기기 설정을 따른다. 머리말 버튼을 누르면 반대로 바꾸고 이 기기에 기억한다 (localStorage "theme").
+ * 페이지를 그리기 전에 <head>의 한 줄 스크립트가 저장값을 먼저 넣어 깜빡임이 없다. 색은 style.css의 토큰만 바뀐다 */
+const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const isDark = () => (document.documentElement.dataset.theme || (darkQuery.matches ? "dark" : "light")) === "dark";
+
+function applyTheme() {
+  const btn = document.getElementById("theme");
+  if (btn) {
+    btn.textContent = isDark() ? "라이트" : "다크";
+    btn.setAttribute("aria-label", isDark() ? "밝은 화면으로 바꾸기" : "어두운 화면으로 바꾸기");
+  }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = isDark() ? "#0a0a0a" : "#ffffff";  /* 휴대폰 주소창 색 */
+}
+
+function initTheme() {
+  const btn = document.getElementById("theme");
+  if (btn) btn.addEventListener("click", () => {
+    const next = isDark() ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem("theme", next); } catch (e) { /* 저장이 막힌 브라우저: 이번 화면에서만 바뀜 */ }
+    applyTheme();
+  });
+  darkQuery.addEventListener("change", applyTheme);
+  applyTheme();
+}
+initTheme();
+
 /* ---------- 서버와 이야기하기 ---------- */
 
 /** fetch에 시간 제한을 걸어서, 서버가 죽었을 때 화면이 영원히 기다리지 않게 한다 */

@@ -209,14 +209,14 @@ class RealCleaner:
                 self._set(step="picking", current={"object": name, "bin": BINS[name], "attempt": attempt + 1},
                           message=f"{OBJECTS[name]} 집는 중 ({attempt + 1}번째)")
                 t0 = time.perf_counter()
-                pre, ap_pan = ra.prepare_pick(self.robot, name, box, ra.RUN_DEFAULTS, self.fits)  # 지우개·종이는 접근, 나머지는 그리퍼 닫기
+                pre, ap_pose = ra.prepare_pick(self.robot, name, box, ra.RUN_DEFAULTS, self.fits)  # 지우개·종이는 접근, 나머지는 그리퍼 닫기
                 if ra.ESTOP.is_set():
                     return
                 key, hold = ra.run_policy(self.robot, *self.policies[name], self.features, seconds, fps, 0.3,
                                           ra.PAN_OFFSET.get(name, 0.0) + (s.get("pan_scale", 1.0) * ra.pan_fix(name, ra.step_label(name, self.step, self.ver), box) if s.get("pan_fit", True) else 0.0),
                                           extra=ra.reach_fix(name, ra.reach_px(name, ra.step_label(name, self.step, self.ver), box)), poll_key=lambda: "q" if self.cmd == "stop" else None,
                                           soft=SOFT_START, mask=[b for _, _, b in todo if b != box] if s.get("mask_others", True) else None,
-                                          **ra.pick_kwargs(ra.RUN_DEFAULTS, name, pre, ap_pan, self.fillers))
+                                          **ra.pick_kwargs(ra.RUN_DEFAULTS, name, pre, ap_pose, self.fillers))
                 if ra.ESTOP.is_set():
                     return
                 if hold is not None:

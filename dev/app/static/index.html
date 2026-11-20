@@ -6,11 +6,13 @@
   <meta name="theme-color" content="#ffffff">
   <title>책상 정리 로봇</title>
   <link rel="stylesheet" href="style.css">
+  <script>try { var t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
 </head>
 <body>
   <header class="top">
     <h1>책상 정리 로봇</h1>
     <span class="conn waiting" id="conn" role="status">연결 중</span>
+    <button type="button" class="theme" id="theme">다크</button>
     <a class="link" href="settings.html">설정</a>
   </header>
 

@@ -17,7 +17,9 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
-from run_auto import V2_TO_NOW, detect_all  # 정책 실행과 같은 탐지 설정. run_auto가 작업 폴더를 dev로 맞춤
+from run_auto import PART_POLICY, V2_TO_NOW, detect_all  # 정책 실행과 같은 탐지 설정. run_auto가 작업 폴더를 dev로 맞춤
+
+PART_CLASSES = set(PART_POLICY)  # 부품 시연(pick_step_demo)은 클래스가 stepS·M·L
 
 WS = (130, 230, 540, 430)  # 작업 구역 (head 화면 x1, y1, x2, y2). 11/13 왼쪽(로봇 오른쪽)을 170 → 130으로 넓힘: 측정 칸이 시연 구역 경계에 걸쳐 실패가 몰렸음. 수거함 선은 x 약 100
 COLS, ROWS, LOW = 7, 4, 4  # 격자, 이 개수 미만인 칸은 붉게
@@ -50,7 +52,7 @@ def grid(pts):
 
 def find(model, rgb, cls):
     """물체 중심 (x, y), 못 찾으면 None"""
-    hits = detect_all(model, rgb, {cls})
+    hits = detect_all(model, rgb, PART_CLASSES if cls == "step" else {cls})  # pick_step_demo = 부품 3종
     if not hits:
         return None
     x1, y1, x2, y2 = max(hits, key=lambda h: h[1])[2]
@@ -63,7 +65,7 @@ def policy_fails(cls, since="2026-11-06"):
     if not log.exists():
         return []
     return [(int(r["x"]), int(r["y"])) for r in csv.DictReader(log.open(encoding="utf-8-sig"))
-            if r["class"] == cls and r["success"] == "n" and r["time"] >= since and r["x"].isdigit() and r["y"].isdigit()]
+            if (r["class"] == cls or cls == "step" and r["class"] in PART_CLASSES) and r["success"] == "n" and r["time"] >= since and r["x"].isdigit() and r["y"].isdigit()]
 
 
 def draw(bgr, name, pts, fails, fail_pts=()):

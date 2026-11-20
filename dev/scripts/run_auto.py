@@ -152,6 +152,7 @@ DEMO_PAN = {"bottle": (-0.2181, -0.0265, 86.36), "eraser": (-0.2668, -0.0811, 11
 PAN_LOG = Path("outputs/pan_debug.csv")
 JOINT_LOG = Path("outputs/joint_debug.csv")
 GRASP_POSE = {}  # run_policy가 쥠을 감지한 순간의 관절값 (기록용)
+CLOSE_POSE = {}  # 마지막으로 그리퍼를 닫기 시작한 순간(최대 열림에서 5 이상 닫힘)의 관절값. 강화학습 자동 보정용 (11/20)
 
 
 def _cx(box):
@@ -451,6 +452,7 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
     th.start()
     t0, steps, k, calc = time.perf_counter(), 0, None, []
     g, hold, lift = [], None, 0  # 그리퍼 관측 기록, 쥔 순간의 그리퍼 명령값, 쥔 뒤 남은 들어올리기 스텝
+    close_st = [-1e9, False, 1e9]  # [닫기 전 최대 열림, 이번 닫기 기록함, 닫은 뒤 최소]
     try:
         while (time.perf_counter() - t0 < seconds and k not in stops and not (hold is not None and lift <= 0)
                and not ESTOP.is_set()):
@@ -465,6 +467,15 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
                 if not g:  # 첫 스텝만
                     cv2.imwrite("outputs/masked_head.jpg", cv2.cvtColor(obs["head"], cv2.COLOR_RGB2BGR))  # 확인용: 정책이 본 첫 화면
             g.append(obs["gripper.pos"])
+            if close_st[1] and g[-1] > close_st[2] + 5:  # 닫은 뒤 다시 5 이상 열면 새 닫기를 기다림
+                close_st[:] = [g[-1], False, g[-1]]
+            if g[-1] > close_st[0] and not close_st[1]:  # 닫기 시작 순간 잡기: 최대 열림 갱신 → 거기서 5 이상 닫히면 그때 자세
+                close_st[0] = g[-1]
+            elif not close_st[1] and g[-1] < close_st[0] - 5:
+                CLOSE_POSE.clear()
+                CLOSE_POSE.update({m: obs[m] for m in features[ACTION]["names"]})
+                close_st[1:] = [True, g[-1]]
+            close_st[2] = min(close_st[2], g[-1])
             frame = build_dataset_frame(features, obs, prefix=OBS_STR)
             act = make_robot_action(pf.next(frame) if pf else predict_action(frame, policy, torch.device(policy.config.device), pre, post,
                                                                              policy.config.use_amp), features)
@@ -667,6 +678,25 @@ def place_at(robot, fits, name, xy, hold):
     from approach_map import predict
     pose = {f"{j}.pos": v for j, v in predict(fits.get(name) or fits["all"], xy).items()}
     approach_move(robot, {**pose, "gripper.pos": hold})
+
+
+AUTO_FIX_LIMIT = (3.0, 15.0)  # 자동 보정 한 번에 고치는 최대 (pan 도, reach px). 쥐는 순간 자세 식 오차(테이프 pan 2.6도, 어깨·팔꿈치 4도대)보다 크게 튀지 않게
+
+
+def auto_fix(name, xy, pose, used, fits0):
+    """실패한 시도의 '닫기 시작한 순간 관절값'을 시연에서 같은 위치를 쥐던 자세(접근 식 lead 0)와 비교해 보정 목표를 계산 (11/20).
+    pan: 실제 - 시연 = e → 새 Δpan = 쓴 Δpan - e. reach: 어깨·팔꿈치 차이를 REACH_SLOPE로 px 환산 (reach_fix(px) = -(a, b)·px 이므로
+    차이 e를 지우는 px = (a·e_lift + b·e_elbow) / (a² + b²)) → 새 Δreach = 쓴 Δreach + px. 반환 (목표 [Δpan, Δreach], 오차 설명) 또는 (None, 이유)"""
+    if not pose or name not in fits0:
+        return None, "닫은 순간 없음"
+    from approach_map import predict
+    demo = predict(fits0[name], xy)
+    e_pan = pose["shoulder_pan.pos"] - demo["shoulder_pan"]
+    e_l, e_e = pose["shoulder_lift.pos"] - demo["shoulder_lift"], pose["elbow_flex.pos"] - demo["elbow_flex"]
+    a, b = REACH_SLOPE.get(name, (0.0, 0.0))
+    px = (a * e_l + b * e_e) / (a * a + b * b) if a or b else 0.0
+    fix = np.array([-np.clip(e_pan, -AUTO_FIX_LIMIT[0], AUTO_FIX_LIMIT[0]), np.clip(px, -AUTO_FIX_LIMIT[1], AUTO_FIX_LIMIT[1])])
+    return np.asarray(used, float) + fix, f"pan 차이 {e_pan:+.1f}도, 어깨 {e_l:+.1f} 팔꿈치 {e_e:+.1f} → 뻗기 {px:+.0f}px"
 
 
 def pick_reset_cell(box, rng=np.random):
@@ -887,6 +917,7 @@ def main():
     if args.reset and not args.rl:
         raise SystemExit("--reset은 --rl train|eval과 같이 써야 함")
     place_fits = load_approach_fits(PLACE_LEAD) if args.reset else {}
+    fits0 = load_approach_fits(0) if args.rl else {}  # 쥐는 순간 자세 식 (자동 보정)
     PART_VER, PART_STEP = args.part_ver, args.part_step
     if args.head_shift:
         HEAD_SHIFT = args.head_shift
@@ -1008,6 +1039,7 @@ def main():
                 pre, ap_pose = prepare_pick(robot, name, box, args, approach, pan_shift=rl_a[0] if rl_a is not None else 0.0)
                 t0 = time.perf_counter()
                 GRASP_POSE.clear()
+                CLOSE_POSE.clear()
                 rec = [] if args.collect or args.rl else None
                 meta = run_meta(args, name)
                 if args.knn:
@@ -1096,6 +1128,11 @@ def main():
                     f.flush()
                     session.append((tag({"class": name, "step": step, "fix": fix, "fps": args.fps, "n_action_steps": opts_label(*run_opts(args, name))}), ok))
                     if rl_a is not None:  # 보상 기록 (+ 학습이면 바로 갱신)
+                        if ok == "n":  # 자동 보정: 닫기 시작한 순간 자세 vs 시연에서 같은 위치를 쥐던 자세 → 고칠 방향과 크기
+                            target, why = auto_fix(name, (cx, cy), dict(CLOSE_POSE), rl_a, fits0)
+                            print(f"[자동 보정] {why}" + (f" → 목표 Δpan {target[0]:+.1f}, Δreach {target[1]:+.0f}" if target is not None else ""))
+                            if target is not None:
+                                reason = (reason + " " if reason else "") + f"자동보정 dp={target[0]:.2f} dr={target[1]:.1f}"
                         rl_pol.record(cx, cy, rl_a, rl_mu, args.rl, ok == "y", reason)
                         print(rl_pol.summary())
                     if (args.collect or args.rl) and ok == "y":

@@ -4,12 +4,14 @@ ACT는 그대로 두고, 시도마다 물체 위치 x에 따라 ACT 출력에 �
   갱신: 보상 가중 회귀 (RWR) — 성공(보상 1)한 (위치, 보정값) + 실패 방향을 고친 값(가중 0.5)에 맞춰 W를 다시 맞춤. 시작점 W0 쪽 규제 λ
     실패 방향 (11/20 테이프 15번 연속 실패로 추가): 사람이 고른 실패 이유로 "이쪽이었으면" 값을 만듦
     덜 뻗음 → 더 뻗기(Δreach -10), 너무 뻗음 → +10, 빗나감-왼쪽(그리퍼가 물체 왼쪽) → 오른쪽 Δpan +2, 빗나감-오른쪽 → -2
+    자동 보정 (11/20): run_auto가 실패 순간 관절값과 시연 자세를 비교해 목표 (Δpan, Δreach)를 이유 칸에 "자동보정 dp=.. dr=.."로 적으면 그 값을 씀 (사람 입력보다 우선)
   탐색 폭 σ: 성공하면 줄이고, 방향 없는 실패면 조금 넓힘 (성공 없이 줄어 갇히지 않게)
 run_auto --rl train|eval 이 이 파일을 쓴다. 상태는 outputs/rl/<물체>.json, 시도 기록은 outputs/rl/<물체>_episodes.csv
 ponytail: 직선 + RWR. 위치 말고 방향·크기도 넣거나 실패 이유를 보상에 넣으려면 feats와 reward만 늘리면 됨
 """
 import csv
 import json
+import re
 from datetime import datetime
 from pathlib import Path
 
@@ -24,6 +26,7 @@ RIDGE = 0.3                        # 시작점 쪽으로 당기는 세기. 가�
 SIGMA_GROW, SIGMA_MAX = 1.03, SIGMA0 * 1.5   # 방향 없는 실패마다 σ ×1.03 (최대 처음의 1.5배)
 CORRECT = {"덜 뻗음": (0.0, -10.0), "너무 뻗음": (0.0, 10.0), "빗나감-왼쪽": (2.0, 0.0), "빗나감-오른쪽": (-2.0, 0.0)}  # 실패 이유 → 고칠 방향
 W_CORR = 0.5                       # 방향을 고친 실패 시도의 가중 (성공은 1)
+AUTO_RE = re.compile(r"자동보정 dp=(-?[\d.]+) dr=(-?[\d.]+)")  # run_auto가 실패 이유 칸에 적는 자동 보정 목표
 GAMMA = 0.95                       # 망각 계수 (11/20: 전체 기록을 같은 비중으로 맞추니 89번째쯤엔 한 시도가 1/89만 움직여 수렴이 멈춤)
 COLS = ["time", "x", "y", "d_pan", "d_reach", "mu_pan", "mu_reach", "sigma_pan", "sigma_reach", "mode", "reward", "reason"]
 
@@ -83,6 +86,11 @@ class BanditPolicy:
         age = GAMMA ** np.arange(len(R))[::-1]   # 망각: 오래된 시도일수록 가중 ×0.95씩 (최근 약 20번이 주도)
         for i, (r, why) in enumerate(zip(R, self._reasons)):
             if r == 0:
+                m = AUTO_RE.search(why or "")
+                if m:  # 자동 보정 (run_auto.auto_fix): 관절값으로 잰 목표, 두 축 다 앎
+                    A[i] = np.clip([float(m.group(1)), float(m.group(2))], -LIMIT, LIMIT)
+                    Wt[i] = W_CORR
+                    continue
                 d = sum((np.array(v) for k, v in CORRECT.items() if k in (why or "")), np.zeros(2))
                 A[i] = np.clip(A[i] + d, -LIMIT, LIMIT)
                 Wt[i] = np.where(d != 0, W_CORR, 0.0)
@@ -99,7 +107,7 @@ class BanditPolicy:
                 self.W[k] = np.linalg.solve(Ft @ F + RIDGE * np.eye(3), Ft @ A[:, k] + RIDGE * self.W0[k])
         if reward:
             self.sigma = np.maximum(SIGMA_MIN, self.sigma * SIGMA_DECAY)
-        elif not any(k in (reason or "") for k in CORRECT):
+        elif not any(k in (reason or "") for k in CORRECT) and not AUTO_RE.search(reason or ""):
             self.sigma = np.minimum(SIGMA_MAX, self.sigma * SIGMA_GROW)
         self.updates += 1
         self.root.mkdir(parents=True, exist_ok=True)

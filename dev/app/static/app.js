@@ -377,15 +377,15 @@ function startMain() {
     if (active && !wasActive) session = { start: session.state === null ? null : Date.now(), end: null, state: s.state };
     else if (!active && wasActive) session = { ...session, end: Date.now(), state: s.state };
     else session.state = s.state;
-    const text = !session.start ? (["cleaning", "paused", "done"].includes(s.state) ? "시간 확인 불가" : "")
+    // 시작을 모르면(정리 중에 열었거나 연결이 끊겼다 돌아옴) 자리를 비워 둔다 — "확인 불가" 같은 글은 고장처럼 읽힌다.
+    // 중지한 정리에도 보여 주지 않는다 — "N초 후 중지"는 남은 시간처럼 읽힐 수 있다. 걸린 시간은 끝난 정리에만
+    const text = !session.start ? ""
       : active ? `${duration(Date.now() - session.start)} 경과`
       : session.end && s.state === "done" ? `${duration(session.end - session.start)} 걸림`
-      : session.end && s.state === "idle" && total ? `${duration(session.end - session.start)} 후 중지`
       : "";
     el("elapsed").textContent = text;
     el("elapsed").hidden = !text;
-    el("elapsed").title = session.start ? "이 화면에서 잰 시간이에요. 일시정지 시간도 포함해요."
-      : "시작 시각을 받지 못했어요. 다음 정리부터 이 화면에서 시간을 재요.";
+    el("elapsed").title = "이 화면에서 잰 시간이에요. 일시정지 시간도 포함해요.";
   }
 
   /* 단계 트랙: 정리 중에만 보이고, 지나온 단계는 done, 지금 단계는 aria-current */
@@ -444,7 +444,7 @@ function startMain() {
     el("progress").setAttribute("aria-valuenow", String(percent));
     el("progress").setAttribute("aria-valuetext", `${p.done}개 정리 완료, ${p.failed}개 직접 정리, ${p.remaining}개 정리할 물건`);
     el("progress-note").textContent = !total ? "정리를 시작하면 물건 수를 알려 드려요."
-      : s.state === "idle" ? "중지하기 전의 결과예요. 새로 시작하면 다시 세요."
+      : s.state === "idle" ? "중지하기 전의 결과예요. 새로 시작하면 다시 셀게요."
       : s.state === "done" ? `이번에 ${total}개 중 ${p.done}개를 정리했어요.`
       : `이번에 정리할 물건은 ${total}개예요. 남겨 둔 물건은 직접 정리가 필요해요.`;
     el("controls-hint").textContent = "일시정지는 지금 물건까지, 중지는 놓고 처음 자세로 돌아와요.";

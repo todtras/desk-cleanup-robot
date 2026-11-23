@@ -74,12 +74,28 @@ const postCommand = (name) => api("/api/" + name, { method: "POST" });
 
 /* ---------- 확인 창 ---------- */
 
+// 마지막 Tab이 브라우저 도구 막대로 빠지지 않게 한다. 설정과 확인 창 각각의 조작 안에서 순환한다.
+function containFocus(dlg) {
+  dlg.addEventListener("keydown", event => {
+    if (event.key !== "Tab") return;
+    const controls = [...dlg.querySelectorAll('button, input, select, [tabindex="0"]')]
+      .filter(node => !node.disabled && node.getClientRects().length)
+      .filter(node => node.type !== "radio" || node.checked ||
+        !dlg.querySelector(`input[type="radio"][name="${node.name}"]:checked`));
+    const first = controls[0], last = controls[controls.length - 1];
+    if (!first) return;
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+  });
+}
+
 /** window.confirm 대신 쓰는 확인 창.
  *  휴대폰에서 기본 confirm은 작고 글씨를 못 바꿔서 직접 만들었다 */
 // danger=false면 실행 버튼을 primary(검정)로 둔다. 되돌리기 어려운 실행(물건 놓기, 저장 안 하고 닫기)만 destructive
 function ask(title, text, okLabel = "확인", danger = true) {
   const dlg = document.getElementById("ask");
   if (!dlg || !dlg.showModal) return Promise.resolve(window.confirm(`${title}\n\n${text}`));
+  if (dlg.open) return Promise.resolve(false);
 
   dlg.querySelector(".ask-title").textContent = title;
   dlg.querySelector(".ask-text").textContent = text;
@@ -109,7 +125,8 @@ function ask(title, text, okLabel = "확인", danger = true) {
 /* 서버 문구의 조사 표기를 읽기 쉽게 바꾼다. 서버가 주는 오류 내용은 그대로 보존한다. */
 function readable(text) {
   return String(text || "").replace(/([가-힣]+)을\(를\)/g, (_, word) =>
-    word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 ? "을" : "를"));
+    word + ((word.charCodeAt(word.length - 1) - 0xac00) % 28 ? "을" : "를"))
+    .replace(/ 중(?= \(\d+번째\)$|$)/g, " 중이에요");
 }
 
 function startMain() {
@@ -124,14 +141,17 @@ function startMain() {
   let commandVersion = 0;
   let request = null;
   let waiting = null;
+  let feedbackState = null;
   let notifications = [];
   let notificationKey = "";
   let logFilter = "all";  // 작업 기록 보기: all(전체) | important(주의와 오류)
   let newestSeen = null;  // 마지막으로 본 가장 새 기록. 그 위에 쌓인 줄이 '새 줄'이라 잠깐 밝혀 준다
+  let logInitialized = false;
   let askingSafety = false;  // 비상정지 뒤의 확인 창(다시 시작·물건 놓기)이 열려 있는 동안 true
   // 이 화면이 지켜본 이번 정리의 시작·끝 시각. 서버는 시각을 주지 않으므로 상태가 바뀌는 순간을 여기서 잰다
   // (정리 중에 화면을 새로 열면 시작을 모르니 다음 정리부터 보여 준다)
   let session = { start: null, end: null, state: null };
+  containFocus(el("ask"));
 
   // 설정 드로어. 비상정지는 메인의 버튼 규칙(run)을 그대로 쓴다
   const settings = setupSettings({ el, estop: () => run("estop") });
@@ -143,7 +163,8 @@ function startMain() {
     try { return await ask(...args); } finally { askingSafety = false; }
   }
 
-  function feedback(text = "", bad = false) {
+  function feedback(text = "", bad = false, state = null) {
+    feedbackState = state;
     el("command-msg").textContent = text;
     el("command-msg").hidden = !text;
     el("command-msg").classList.toggle("bad", bad);
@@ -215,7 +236,7 @@ function startMain() {
    * 중지는 지금 동작을 마칠 때까지(길면 4초) 걸린다. 그동안 같은 버튼을 또 누르지 않게 잠그고
    * '멈추는 중…'으로 바꿔 요청이 들어갔다는 걸 보여 준다 */
   function pendingName() {
-    if (!waiting?.accepted || waiting.timedOut) return null;
+    if (!waiting?.accepted) return null;
     if (waiting.name === "pause" && lastStatus?.state === "cleaning") return "pause";
     if (waiting.name === "stop" && lastStatus?.state !== "idle") return "stop";
     if (waiting.name === "estop" && lastStatus?.state !== "estop") return "estop";
@@ -229,13 +250,21 @@ function startMain() {
       // 다른 요청을 보내는 동안에도 비상정지는 바로 보낼 수 있다.
       const busy = request && (name !== "estop" || request.name === "estop");
       // 서버의 명령 칸은 하나라, 중지·비상정지가 멈추기를 기다리는 동안 일시정지를 보내면 그 명령이
-      // 덮여 멈추지 않는다. 그동안은 일시정지(와 중지)를 잠근다. 비상정지는 언제나 보낼 수 있다
-      const overridden = (pending === "stop" && name === "pause") || (pending === "estop" && ["pause", "stop"].includes(name));
+      // 덮여 멈추지 않는다. 그동안은 다른 일반 조작을 잠근다. 비상정지는 언제나 보낼 수 있다
+      const overridden = (pending === "stop" && ["pause", "resume", "start"].includes(name)) ||
+        (pending === "estop" && ["pause", "resume", "stop", "start"].includes(name));
       el(name).disabled = !connected || !allowed.includes(name) || !!busy || (name === pending && name !== "estop") || overridden;
       if (name === "release") el(name).hidden = !connected || !allowed.includes(name);
     }
     // 설정 창 안의 비상정지는 메인 버튼과 같은 규칙으로 켜고 끈다
     el("drawer-estop").disabled = el("estop").disabled;
+    el("drawer-emergency-hint").textContent = !connected
+      ? (lastStatus ? "연결이 끊겨 비상정지를 보낼 수 없어요." : "연결을 확인해야 비상정지를 보낼 수 있어요.")
+      : lastStatus?.state === "estop" ? "비상정지 상태예요. 물건 놓기와 정리 시작은 설정 창을 닫고 해 주세요."
+      : request?.name === "estop" || pending === "estop"
+        ? (waiting?.timedOut ? "비상정지 요청 결과를 확인하지 못했어요. 로봇에 가까이 가지 마세요."
+          : "비상정지를 요청했어요. 멈춘 상태를 확인하고 있어요.")
+        : "설정 중에도 위험하면 바로 누르세요.";
     el("pause").textContent = pending === "pause" ? "멈추는 중…" : "일시정지";
     el("stop").textContent = pending === "stop" ? "멈추는 중…" : "중지";
     // 멈추기를 기다리는 버튼은 바쁨 표시(고리)를 단다. toggleAttribute는 값이 비어 aria-busy="true"가 아니다
@@ -266,10 +295,15 @@ function startMain() {
 
   /* ---------- 작업 기록 ---------- */
   function notificationList(target, items, fresh) {
+    // 과거 기록을 읽는 중에는 새 줄이 앞에 들어와도 읽던 줄의 화면 위치를 유지한다.
+    const top = target.scrollTop;
+    const anchor = top > 0 ? [...target.children].find(li => li.getBoundingClientRect().bottom > target.getBoundingClientRect().top) : null;
+    const offset = anchor ? anchor.getBoundingClientRect().top - target.getBoundingClientRect().top : 0;
     const fragment = document.createDocumentFragment();
     for (const n of items) {
       const li = document.createElement("li");
       li.className = ["warn", "error"].includes(n.level) ? n.level : "info";
+      li.dataset.key = JSON.stringify([n.time, n.level, n.text]);
       if (fresh.has(n)) li.classList.add("new");
       const time = document.createElement("time");
       time.textContent = n.time || "";
@@ -279,16 +313,18 @@ function startMain() {
       li.append(time, text);
       fragment.append(li);
     }
-    const top = target.scrollTop;
     target.replaceChildren(fragment);
     target.scrollTop = top;
+    const kept = anchor && [...target.children].find(li => li.dataset.key === anchor.dataset.key);
+    if (kept) target.scrollTop += kept.getBoundingClientRect().top - target.getBoundingClientRect().top - offset;
   }
 
   function renderNotifications() {
     const newest = [...notifications].reverse();
     // 지난번 가장 새 기록보다 위에 쌓인 줄만 '새 줄'. 처음 열 때와 필터만 바꿀 때는 아무 줄도 밝히지 않는다
     const mark = newestSeen ? newest.findIndex(n => n.time === newestSeen.time && n.text === newestSeen.text) : -1;
-    const fresh = new Set(mark > 0 ? newest.slice(0, mark) : []);
+    const fresh = new Set(logInitialized ? (mark < 0 ? newest : newest.slice(0, mark)) : []);
+    logInitialized = true;
     newestSeen = newest[0] || null;
     const important = newest.filter(n => ["warn", "error"].includes(n.level));
     const shown = logFilter === "important" ? important : newest;
@@ -303,7 +339,7 @@ function startMain() {
       : "주의나 오류로 남긴 기록이 없어요.";
   }
   for (const radio of document.querySelectorAll('input[name="log-filter"]')) {
-    radio.onchange = () => { logFilter = radio.value; renderNotifications(); };
+    radio.onchange = () => { logFilter = radio.value; el("notis").scrollTop = 0; renderNotifications(); };
   }
 
   function renderWaiting(s) {
@@ -314,9 +350,15 @@ function startMain() {
       feedback();
       return;
     }
+    // 다른 화면에서 비상정지했거나 정리가 이미 끝났다면 중지 대기는 더는 필요 없다.
+    if (waiting.name === "stop" && ["estop", "done", "error"].includes(s.state)) {
+      waiting = null;
+      feedback();
+      return;
+    }
     if (waiting.name === "pause") {
       if (s.state !== "cleaning") { waiting = null; feedback(); }
-      else feedback("일시정지를 받았어요. 지금 물건까지 정리하고 멈춰요. 바로 멈춰야 하면 ‘중지’를 누르세요.");
+      else feedback("일시정지를 받았어요. 지금 물건까지 정리하고 멈춰요. 위험하면 ‘비상정지’를 누르세요.");
       return;
     }
     // 중지는 지금 동작(옮기기·돌아오기)을 마친 뒤 멈추므로 4초쯤 걸릴 수 있다. 그 안에는 경고하지 않는다
@@ -324,7 +366,7 @@ function startMain() {
     if (Date.now() - waiting.at > limit && !waiting.timedOut) {
       waiting.timedOut = true;
       const action = waiting.name === "estop" ? "비상정지" : "동작";
-      feedback(`${action} 요청은 보냈지만 바뀐 상태를 확인하지 못했어요. 로봇에 가까이 가지 말고 현재 상태를 확인해 주세요.`, true);
+      feedback(`${action} 요청 결과를 확인하지 못했어요. 로봇에 가까이 가지 마세요.`, true);
     }
   }
 
@@ -335,12 +377,15 @@ function startMain() {
     if (active && !wasActive) session = { start: session.state === null ? null : Date.now(), end: null, state: s.state };
     else if (!active && wasActive) session = { ...session, end: Date.now(), state: s.state };
     else session.state = s.state;
-    const text = !session.start ? ""
+    const text = !session.start ? (["cleaning", "paused", "done"].includes(s.state) ? "시간 확인 불가" : "")
       : active ? `${duration(Date.now() - session.start)} 경과`
-      : session.end && (s.state === "done" || (s.state === "idle" && total)) ? `${duration(session.end - session.start)} 걸림`
+      : session.end && s.state === "done" ? `${duration(session.end - session.start)} 걸림`
+      : session.end && s.state === "idle" && total ? `${duration(session.end - session.start)} 후 중지`
       : "";
     el("elapsed").textContent = text;
     el("elapsed").hidden = !text;
+    el("elapsed").title = session.start ? "이 화면에서 잰 시간이에요. 일시정지 시간도 포함해요."
+      : "시작 시각을 받지 못했어요. 다음 정리부터 이 화면에서 시간을 재요.";
   }
 
   /* 단계 트랙: 정리 중에만 보이고, 지나온 단계는 done, 지금 단계는 aria-current */
@@ -357,6 +402,7 @@ function startMain() {
   }
 
   function render(s) {
+    if (feedbackState && feedbackState !== s.state) feedback();
     lastStatus = s;
     renderWaiting(s);
     const info = STATES[s.state] || STATES.error;
@@ -381,7 +427,7 @@ function startMain() {
     el("attempt").textContent = s.current?.attempt > 1 ? `${s.current.attempt}번째 시도` : "";
     // 중지·비상정지를 받아들인 뒤 멈추기까지의 몇 초 동안은 서버가 다음 물건을 '찾았어요'라고
     // 보내도 그대로 보여 주지 않는다. 사용자가 누른 건 멈추기다
-    const stopping = pendingName() === "stop" ||
+    const stopping = (pendingName() === "stop" && !waiting.timedOut) ||
       (waiting?.accepted && !waiting.timedOut && waiting.name === "estop" && s.state !== "estop");
     if (stopping) {
       el("message").textContent = "멈추는 중이에요";
@@ -398,12 +444,11 @@ function startMain() {
     el("progress").setAttribute("aria-valuenow", String(percent));
     el("progress").setAttribute("aria-valuetext", `${p.done}개 정리 완료, ${p.failed}개 직접 정리, ${p.remaining}개 정리할 물건`);
     el("progress-note").textContent = !total ? "정리를 시작하면 물건 수를 알려 드려요."
-      : s.state === "idle" ? "중지하기 전의 결과예요. 새로 시작하면 다시 셉니다."
+      : s.state === "idle" ? "중지하기 전의 결과예요. 새로 시작하면 다시 세요."
       : s.state === "done" ? `이번에 ${total}개 중 ${p.done}개를 정리했어요.`
-      : `이번에 정리할 물건은 ${total}개예요. ‘직접 정리’는 로봇이 남겨 둔 물건이에요.`;
-    el("controls-hint").textContent = s.state === "estop"
-      ? "‘정리 시작’을 누르면 주변이 안전한지 한 번 더 확인해요."
-      : "일시정지는 지금 물건까지 마친 뒤 멈춰요. 중지는 물건을 놓고 처음 자세로 돌아가요.";
+      : `이번에 정리할 물건은 ${total}개예요. 남겨 둔 물건은 직접 정리가 필요해요.`;
+    el("controls-hint").textContent = "일시정지는 지금 물건까지, 중지는 놓고 처음 자세로 돌아와요.";
+    el("controls-hint").hidden = s.state !== "cleaning";
     emergencyHint(s.state === "estop" ? "비상정지 상태예요. 다시 시작하기 전에 주변을 확인하세요" : "위험하면 바로 누르세요");
     if (askingSafety && s.state !== "estop" && el("ask").open) el("ask").close();
     applyButtons();
@@ -422,6 +467,9 @@ function startMain() {
     healthy = 0;
     misses = 0;
     waiting = null;
+    // 끊긴 사이 정리가 끝나거나 새 정리가 시작됐는지 알 수 없다. 이전 시간을 이어 붙이지 않는다.
+    session = { start: null, end: null, state: null };
+    feedback();
     el("conn").className = "conn off";
     el("conn").textContent = "연결 끊김";
     el("offline").classList.add("show");
@@ -432,13 +480,14 @@ function startMain() {
     el("next-action").textContent = "이 화면에서 조작할 수 없어요. 전원과 와이파이를 확인해 주세요.";
     el("steps").hidden = true;
     el("elapsed").hidden = true;
+    el("elapsed").textContent = "";
     el("attempt").hidden = true;
     for (const key of ["done", "failed", "remaining"]) el(key).textContent = "—";
     el("bar-fill").style.width = "0%";
     el("progress").removeAttribute("aria-valuenow");
     el("progress").setAttribute("aria-valuetext", "연결이 끊겨 진행 상황을 알 수 없어요");
     el("progress-note").textContent = "연결되면 최신 상태로 바뀌어요. 아래 기록은 끊기기 전 내용이에요.";
-    el("controls-hint").textContent = "자동으로 다시 연결하고 있어요.";
+    el("controls-hint").hidden = true;
     emergencyHint("연결이 끊겨 비상정지도 보낼 수 없어요");
     el("ask").close();
     for (const cam of Object.keys(cams)) dropStream(cam, "연결이 끊겨 영상을 볼 수 없어요.");
@@ -486,7 +535,7 @@ function startMain() {
       const res = await postCommand(name);
       if (version !== commandVersion) return;
       if (!res?.ok) feedback(readable(res?.error) || "로봇이 요청을 받아들이지 않았어요. 현재 상태를 확인해 주세요.", true);
-      else if (name === "release") feedback("물건 놓기 요청을 보냈어요. 비상정지는 유지돼요. 주변을 확인한 뒤 다시 시작하세요.");
+      else if (name === "release") feedback("물건 놓기를 요청했어요. 비상정지는 유지돼요. 주변을 확인한 뒤 ‘정리 시작’을 누르세요.", false, "estop");
       else waiting = { name, accepted: true, at: Date.now() };
     } catch {
       if (version !== commandVersion) return;
@@ -527,6 +576,8 @@ function setupSettings({ el, estop }) {
   let saving = false;
   let saved = "";
   let dirty = false;
+  let closing = false;
+  containFocus(dlg);
 
   // 물건과 수거함은 유스케이스별 두 묶음으로 보여 준다
   el("bins").innerHTML = GROUPS.map(g => `<tr class="group"><th colspan="2" scope="colgroup">${g.title}</th></tr>` +
@@ -594,7 +645,7 @@ function setupSettings({ el, estop }) {
   function lock() {
     let reason = "";
     if (!connected) reason = state === null ? "로봇 상태와 저장된 설정을 확인하고 있어요." : "로봇과 연결이 끊겨 설정을 바꿀 수 없어요. 자동으로 다시 연결할게요.";
-    else if (!loaded) reason = "저장된 설정을 불러오고 있어요. 읽기 전에는 바꿀 수 없어요.";
+    else if (loading || !loaded) reason = "저장된 설정을 불러오고 있어요. 읽기 전에는 바꿀 수 없어요.";
     else if (state === "cleaning") reason = "정리 중에는 설정을 바꿀 수 없어요. 정리가 끝나거나 ‘중지’를 누른 뒤 바꿔 주세요.";
     else if (state === "paused") reason = "일시정지 중에도 설정은 잠겨 있어요. ‘중지’를 누르면 바꿀 수 있어요.";
     else if (!STATES[state]) reason = "로봇 상태를 확인할 수 없어 설정을 잠갔어요.";
@@ -604,10 +655,7 @@ function setupSettings({ el, estop }) {
     for (const btn of form.querySelectorAll(".order button, #order-reset")) btn.disabled = !!reason || saving || btn.dataset.edge === "1";
     el("save").disabled = !!reason || saving || !dirty;
     el("save").textContent = saving ? "저장 중…" : "설정 저장";
-    form.setAttribute("aria-busy", String(saving || !loaded));
-    el("drawer-emergency-hint").textContent = !connected ? "연결이 끊겨 비상정지를 보낼 수 없어요."
-      : state === "estop" ? "비상정지 상태예요. 물건 놓기와 다시 시작은 설정 창을 닫고 해 주세요."
-      : "설정 중에도 위험하면 바로 누르세요.";
+    form.setAttribute("aria-busy", String(saving || loading || !loaded));
   }
   function touched() {
     dirty = JSON.stringify(collect()) !== saved;
@@ -619,6 +667,9 @@ function setupSettings({ el, estop }) {
   async function load(force = false) {
     if (loading || (loaded && !force)) return;
     loading = true;
+    loaded = false;
+    say("저장된 설정을 불러오고 있어요.");
+    lock();
     try {
       fill(await api("/api/settings"));
       loaded = true;
@@ -632,10 +683,11 @@ function setupSettings({ el, estop }) {
 
   /** 메인의 상태 확인 결과를 받는다. 연결되면 설정도 한 번 불러온다 */
   function update(isConnected, newState) {
+    const reconnected = isConnected && !connected;
     connected = isConnected;
     if (isConnected) state = newState;
     else if (state === null) state = "offline";
-    if (connected && !loaded) load();
+    if (connected && !dirty && !saving && (!loaded || reconnected)) load(reconnected);
     lock();
   }
 
@@ -677,31 +729,34 @@ function setupSettings({ el, estop }) {
     lock();
   }
   async function close() {
-    if (!dlg.open) return;
+    if (!dlg.open || closing) return;
     if (saving) { say("저장 중이에요. 결과를 확인한 뒤 닫아 주세요."); return; }
-    if (dirty) {
-      const leave = await ask("저장하지 않고 닫을까요?", "바꾼 설정이 아직 저장되지 않았어요. 닫으면 변경한 내용은 사라지고 저장된 설정으로 돌아가요.", "저장하지 않고 닫기");
-      if (!leave || !dlg.open) return;
-      fill(JSON.parse(saved));
-      dirty = false;
-      say("저장된 설정으로 되돌렸어요.");
-      lock();
-    }
-    const anim = dlg.animate([{ transform: "translateX(0)" }, { transform: "translateX(100%)" }],
-      { duration: reducedMotion() ? 0 : 300, easing: "cubic-bezier(.24, 1, .4, 1)", fill: "forwards" });
-    await anim.finished.catch(() => {});
-    dlg.close();
-    anim.cancel();
-    if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search);
+    closing = true;
+    try {
+      if (dirty) {
+        const leave = await ask("저장하지 않고 닫을까요?", "바꾼 설정이 아직 저장되지 않았어요. 닫으면 변경한 내용은 사라지고 저장된 설정으로 돌아가요.", "저장하지 않고 닫기");
+        if (!leave || !dlg.open) return;
+        fill(JSON.parse(saved));
+        dirty = false;
+        say("저장된 설정으로 되돌렸어요.");
+        lock();
+      }
+      const style = getComputedStyle(dlg);
+      const anim = dlg.animate([{ transform: "translateX(0)" }, { transform: "translateX(100%)" }],
+        { duration: reducedMotion() ? 0 : parseFloat(style.getPropertyValue("--duration-medium")),
+          easing: style.getPropertyValue("--ease-standard").trim(), fill: "forwards" });
+      await anim.finished.catch(() => {});
+      dlg.close();
+      anim.cancel();
+      if (location.hash === "#settings") history.replaceState(null, "", location.pathname + location.search);
+      el("open-settings").focus({ preventScroll: true });
+    } finally { closing = false; }
   }
   el("open-settings").onclick = open;
   el("close-settings").onclick = close;
   dlg.addEventListener("cancel", event => { event.preventDefault(); close(); });   // esc 키
   dlg.addEventListener("click", event => { if (event.target === dlg) close(); }); // 뒤 가림을 눌렀을 때
-  el("drawer-estop").onclick = () => {
-    el("drawer-emergency-hint").textContent = "비상정지를 요청했어요. 멈춘 상태를 확인할게요.";
-    estop();
-  };
+  el("drawer-estop").onclick = estop;
   // settings.html(예전 주소)에서 넘어오면 바로 열린다
   const openFromHash = () => { if (location.hash === "#settings") open(); };
   window.addEventListener("hashchange", openFromHash);

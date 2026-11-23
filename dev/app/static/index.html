@@ -7,7 +7,7 @@
   <title>자율 픽 앤 플레이스 시스템</title>
   <!-- 탭 아이콘: 검정 모서리 상자 안의 집게 표시 (style.css의 머리말 마크와 같은 그림). 파일 없이 데이터 주소로 -->
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1b1b'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v5'/%3E%3Cpath d='M8 8h8'/%3E%3Cpath d='M9 8v4l3 3 3-3V8'/%3E%3Ccircle cx='12' cy='19' r='2'/%3E%3C/g%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261123">
 </head>
 <body>
   <header class="top">
@@ -71,6 +71,7 @@
         </div>
         <p class="message" id="message" role="status">로봇 상태를 확인하고 있어요.</p>
         <p class="next-action" id="next-action">연결되면 정리를 시작할 수 있어요.</p>
+        <p class="command-msg" id="command-msg" role="status" hidden></p>
         <!-- 물건 하나를 정리하는 네 단계. 정리 중에만 보이고 지금 단계가 굵게 -->
         <ol class="steps" id="steps" aria-label="지금 단계" hidden>
           <li data-step="detecting">살펴보기</li>
@@ -80,7 +81,7 @@
         </ol>
         <div class="counts">
           <div class="count ok"><b id="done">—</b><span>정리 완료</span></div>
-          <div class="count bad"><b id="failed">—</b><span>직접 정리</span></div>
+          <div class="count bad"><b id="failed">—</b><span>직접 정리 필요</span></div>
           <div class="count"><b id="remaining">—</b><span>정리할 물건</span></div>
         </div>
         <div class="bar" id="progress" role="progressbar" aria-label="이번 정리 진행" aria-valuetext="상태 확인 중"><i id="bar-fill"></i></div>
@@ -95,7 +96,6 @@
             <button id="stop" disabled>중지</button>
           </div>
           <p class="hint controls-hint" id="controls-hint">먼저 로봇과 연결하고 있어요.</p>
-          <p class="command-msg" id="command-msg" role="status" hidden></p>
         </div>
       </section>
 
@@ -182,7 +182,7 @@
       <button class="ask-ok danger">놓기</button>
     </div>
   </dialog>
-  <script src="app.js"></script>
+  <script src="app.js?v=20261123-2"></script>
   <script>startMain();</script>
 </body>
 </html>

@@ -292,6 +292,10 @@ main {
 .command-msg   { --icon: var(--icon-info);    background: var(--color-info-muted);  color: var(--color-on-info-muted); margin: 0; }
 .command-msg.bad { --icon: var(--icon-alert); background: var(--color-error-muted); color: var(--color-on-error-muted); }
 
+/* 요청 결과가 있을 때는 같은 자리에서 다음 행동을 안내한다. 중복 안내로 비상정지 아래까지 밀리지 않게 한다. */
+.status:has(.command-msg:not([hidden])) .next-action,
+.status:has(.command-msg:not([hidden])) .controls-hint { display: none; }
+
 /* 연결 끊김 띠는 머리말 바로 아래, 본문 폭에 맞춰 */
 .offline-banner.show {
   width: calc(100% - 2 * var(--spacing-4));
@@ -702,7 +706,7 @@ main {
 /* ---------- 조작 (상태와 같은 면, 실선 아래) ---------- */
 .actions {
   display: grid;
-  gap: var(--spacing-3);
+  gap: var(--spacing-2);
   align-content: start;
   margin-top: var(--spacing-1);
   padding-top: var(--spacing-3);

@@ -41,12 +41,15 @@ const STATES = {
   error:    { label: "오류",     color: "--st-danger",   buttons: ["estop"] },
 };
 
-const STEPS = {
-  detecting: "살펴보는 중",
-  picking: "집는 중",
-  carrying: "옮기는 중",
-  returning: "돌아가는 중",
-};
+/* 물건 하나를 정리하는 네 단계, 이 순서대로. 상태 칸의 단계 트랙(#steps)이 지나온 단계와 지금 단계를 켠다 */
+const STEP_ORDER = ["detecting", "picking", "carrying", "returning"];
+
+/** 걸린 시간을 "1분 24초"처럼 */
+function duration(ms) {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  const m = Math.floor(sec / 60), s = sec % 60;
+  return m ? `${m}분 ${s}초` : `${s}초`;
+}
 
 const ALL_BUTTONS = ["start", "pause", "resume", "stop", "estop", "release"];
 
@@ -124,7 +127,11 @@ function startMain() {
   let notifications = [];
   let notificationKey = "";
   let logFilter = "all";  // 작업 기록 보기: all(전체) | important(주의와 오류)
+  let newestSeen = null;  // 마지막으로 본 가장 새 기록. 그 위에 쌓인 줄이 '새 줄'이라 잠깐 밝혀 준다
   let askingSafety = false;  // 비상정지 뒤의 확인 창(다시 시작·물건 놓기)이 열려 있는 동안 true
+  // 이 화면이 지켜본 이번 정리의 시작·끝 시각. 서버는 시각을 주지 않으므로 상태가 바뀌는 순간을 여기서 잰다
+  // (정리 중에 화면을 새로 열면 시작을 모르니 다음 정리부터 보여 준다)
+  let session = { start: null, end: null, state: null };
 
   // 설정 드로어. 비상정지는 메인의 버튼 규칙(run)을 그대로 쓴다
   const settings = setupSettings({ el, estop: () => run("estop") });
@@ -147,6 +154,7 @@ function startMain() {
   function cameraNote(cam, text) {
     el(`note-${cam}`).textContent = text;
     el(`note-${cam}`).hidden = !text;
+    el(`live-${cam}`).hidden = !!text;   // 영상이 실제로 오는 동안만 '실시간'
     cams[cam].closest(".cam-frame").classList.toggle("stale", !!text);
     if (cam === "head" && text) el("overlay").replaceChildren();
   }
@@ -257,11 +265,12 @@ function startMain() {
   }
 
   /* ---------- 작업 기록 ---------- */
-  function notificationList(target, items) {
+  function notificationList(target, items, fresh) {
     const fragment = document.createDocumentFragment();
     for (const n of items) {
       const li = document.createElement("li");
       li.className = ["warn", "error"].includes(n.level) ? n.level : "info";
+      if (fresh.has(n)) li.classList.add("new");
       const time = document.createElement("time");
       time.textContent = n.time || "";
       const text = document.createElement("span");
@@ -277,9 +286,13 @@ function startMain() {
 
   function renderNotifications() {
     const newest = [...notifications].reverse();
+    // 지난번 가장 새 기록보다 위에 쌓인 줄만 '새 줄'. 처음 열 때와 필터만 바꿀 때는 아무 줄도 밝히지 않는다
+    const mark = newestSeen ? newest.findIndex(n => n.time === newestSeen.time && n.text === newestSeen.text) : -1;
+    const fresh = new Set(mark > 0 ? newest.slice(0, mark) : []);
+    newestSeen = newest[0] || null;
     const important = newest.filter(n => ["warn", "error"].includes(n.level));
     const shown = logFilter === "important" ? important : newest;
-    notificationList(el("notis"), shown);
+    notificationList(el("notis"), shown, fresh);
     el("notis").hidden = !shown.length;
     el("important-count").textContent = String(important.length);
     el("important-count").hidden = !important.length;
@@ -315,6 +328,34 @@ function startMain() {
     }
   }
 
+  /* 이번 정리가 언제 시작해 얼마나 걸리는지. 정리 중·일시정지에는 경과 시간, 끝나면 걸린 시간 */
+  function trackRun(s, total) {
+    const active = ["cleaning", "paused"].includes(s.state);
+    const wasActive = ["cleaning", "paused"].includes(session.state);
+    if (active && !wasActive) session = { start: session.state === null ? null : Date.now(), end: null, state: s.state };
+    else if (!active && wasActive) session = { ...session, end: Date.now(), state: s.state };
+    else session.state = s.state;
+    const text = !session.start ? ""
+      : active ? `${duration(Date.now() - session.start)} 경과`
+      : session.end && (s.state === "done" || (s.state === "idle" && total)) ? `${duration(session.end - session.start)} 걸림`
+      : "";
+    el("elapsed").textContent = text;
+    el("elapsed").hidden = !text;
+  }
+
+  /* 단계 트랙: 정리 중에만 보이고, 지나온 단계는 done, 지금 단계는 aria-current */
+  function renderSteps(s, stopping) {
+    const show = s.state === "cleaning" && !stopping;
+    el("steps").hidden = !show;
+    const at = show ? STEP_ORDER.indexOf(s.step) : -1;
+    for (const li of el("steps").children) {
+      const i = STEP_ORDER.indexOf(li.dataset.step);
+      li.classList.toggle("done", at >= 0 && i < at);
+      if (i === at) li.setAttribute("aria-current", "step");
+      else li.removeAttribute("aria-current");
+    }
+  }
+
   function render(s) {
     lastStatus = s;
     renderWaiting(s);
@@ -336,8 +377,6 @@ function startMain() {
     };
     el("next-action").textContent = guidance[s.state] || "로봇에 가까이 가지 말고 연결을 확인해 주세요.";
     if (s.state === "done") el("message").textContent = "정리를 마쳤어요";
-    el("step").hidden = s.state !== "cleaning" || !STEPS[s.step];
-    el("step").textContent = STEPS[s.step] || "";
     el("attempt").hidden = s.state !== "cleaning" || !(s.current?.attempt > 1);
     el("attempt").textContent = s.current?.attempt > 1 ? `${s.current.attempt}번째 시도` : "";
     // 중지·비상정지를 받아들인 뒤 멈추기까지의 몇 초 동안은 서버가 다음 물건을 '찾았어요'라고
@@ -349,9 +388,10 @@ function startMain() {
       el("next-action").textContent = waiting.name === "estop"
         ? "그 자리에서 멈춰요. 로봇에 가까이 가지 마세요."
         : "지금 동작을 마치고 처음 자세로 돌아가요.";
-      el("step").hidden = true;
       el("attempt").hidden = true;
     }
+    renderSteps(s, stopping);
+    trackRun(s, total);
     for (const key of ["done", "failed", "remaining"]) el(key).textContent = known ? `${p[key]}개` : "—";
     const percent = total ? Math.round((p.done + p.failed) / total * 100) : 0;
     el("bar-fill").style.width = `${percent}%`;
@@ -390,7 +430,8 @@ function startMain() {
     el("badge").textContent = "상태 확인 불가";
     el("message").textContent = "지금 로봇이 멈췄는지 알 수 없어요.";
     el("next-action").textContent = "이 화면에서 조작할 수 없어요. 전원과 와이파이를 확인해 주세요.";
-    el("step").hidden = true;
+    el("steps").hidden = true;
+    el("elapsed").hidden = true;
     el("attempt").hidden = true;
     for (const key of ["done", "failed", "remaining"]) el(key).textContent = "—";
     el("bar-fill").style.width = "0%";

@@ -25,8 +25,8 @@ CSS 변수 값과 디자인 기록(`docs/design/`)의 규칙, 각 컴포넌트�
 - **상태 칸의 면:** 로봇이 멈췄으면(비상정지·오류) 상태 칸이 `error-muted` 면(연한 빨강 + 진한 빨강 글)으로,
   연결이 끊겨 상태를 모르면 `background-muted` 회색 면으로 바뀐다. 이전 디자인의 "어두운 반전면"은 Astryx에
   해당 토큰이 없어(반전면은 잠깐 뜨는 토스트에만) 쓰지 않는다.
-- **아이콘:** neutral의 아이콘 세트는 Lucide다. 파일을 받지 않고 여섯 개(정보·주의·연결 끊김·화살표·닫기·설정)만
-  CSS `mask` 데이터 URI로 그린다. 상태 띠(Banner)는 색 + 아이콘 + 글을 항상 함께 둔다(색만으로 뜻을 전하지 않는다).
+- **아이콘:** neutral의 아이콘 세트는 Lucide다. 파일을 받지 않고 일곱 개(정보·주의·연결 끊김·화살표·닫기·설정·꺼진 카메라)와
+  이 프로그램의 마크(집게) 하나만 CSS `mask` 데이터 URI로 그린다. 상태 띠(Banner)는 색 + 아이콘 + 글을 항상 함께 둔다(색만으로 뜻을 전하지 않는다).
 - **상태 점(StatusDot)**은 8px이고 항상 옆에 상태 이름 글이 붙는다. 점 색은 Astryx 상태 색만 쓴다:
   대기 `icon-secondary` 회색, 정리 중 `text-success`, 일시정지 `text-warning`, 비상정지·오류·연결 끊김 `text-error`,
   정리 끝 `accent`. 깜빡임(pulse 2초)은 비상정지·오류에만.
@@ -114,7 +114,7 @@ Astryx `principles` 문서의 여덟 규칙과 `docs/design/`의 디자인 기�
 | `--color-overlay-hover` / `-pressed` | `rgba(0,0,0,.05)` / `.10` | 버튼·줄 위에 올리는 덧칠 |
 | `--color-overlay` | `rgba(0,0,0,.5)` | 확인 창 뒤 가림 |
 | `--color-border` | `rgba(0,0,0,.08)` | 실선(머리말 밑, 줄 사이, 카드 테두리) |
-| `--color-border-emphasized` | `#d4d4d4` | 진행 막대 홈 |
+| `--color-border-emphasized` | `#d4d4d4` | 진행 막대 홈, 단계 트랙의 남은 칸 선 |
 | `--color-success` / `--color-text-success` | `#198100` / `#2f7d33` | 끝난 진행 막대, 인식 박스 / 정리 중 점, 연결됨 점, 저장됨 글 |
 | `--color-warning` / `--color-text-warning` | `#ffce2f` / `#836700` | (안 씀) / 일시정지 점, 주의 알림 점 |
 | `--color-warning-muted` / `--color-on-warning-muted` | `#fae19e` / `#4b3900` | 주의·오류 모음 띠 |
@@ -122,7 +122,7 @@ Astryx `principles` 문서의 여덟 규칙과 `docs/design/`의 디자인 기�
 | `--color-text-error` | `#c0262c` | 비상정지·오류·연결 끊김 점, 오류 알림 점, 저장 실패 글 |
 | `--color-error-muted` / `--color-on-error-muted` | `#ffc4be` / `#76000c` | 멈춘 상태 칸, 연결 끊김 띠, 거부된 명령 안내, 확인 창의 실행 버튼 |
 | `--color-info-muted` / `--color-on-info-muted` | `#b9d7ff` / `#003978` | 명령을 받았다는 안내, 설정 잠김 안내 |
-| `--color-background-gray` / `--color-text-gray` | `#e2e2e2` / `#1b1b1b` | Badge(단계, 시도 횟수) |
+| `--color-background-gray` / `--color-text-gray` | `#e2e2e2` / `#1b1b1b` | Badge(시도 횟수, 기록 개수) |
 | `--shadow-high` | `0 4px 6px rgba(0,0,0,.10), 0 12px 24px rgba(0,0,0,.15)` | 확인 창 |
 
 어두운 값(참고, 미적용): body `#1b1b1b`, surface `#262626`, card `#1b1b1b`, text-primary `#ffffff`, text-secondary `#9e9e9e`,
@@ -161,24 +161,31 @@ accent `#f1f1f1`, on-accent `#111111`, border `rgba(255,255,255,.10)`, success `
 
 Lucide(neutral 테마의 아이콘 세트) 20px, 선 두께 2, `currentColor`. 파일 대신 `style.css`의 `--icon-*` 데이터 URI를
 `mask`로 그린다. 쓰는 것: `info`(정보 띠), `triangle-alert`(주의·오류), `wifi-off`(연결 끊김), `chevron-down`(순서 버튼, 선택 상자),
-`x`(설정 창 닫기), `sliders-horizontal`(설정 버튼).
+`x`(설정 창 닫기), `sliders-horizontal`(설정 버튼), `video-off`(영상이 없을 때 그 자리, 28px).
+직접 그린 것 하나: `--icon-mark`(집게가 물건을 잡는 모양) — 머리말의 28px 검정 마크(`.mark`)와 탭 아이콘(`index.html`의
+`<link rel="icon">`)이 같은 그림이다. 화면에서 장식은 이 마크 하나뿐이다.
 
 ## 컴포넌트 대응표
 
 | 화면 요소 | Astryx 컴포넌트 | 치수·색 (CSS 클래스) |
 | --- | --- | --- |
 | 머리말 | TopNav | 높이 56, surface 면, 아래 1px `border`; 제목 heading-3 (`.top`) |
+| 프로그램 마크 | (없음, 직접) | 28px `accent` 상자(모서리 8) 안의 흰 집게. 제목 앞에 하나 (`.mark`) |
 | 설정 버튼 | Button secondary + Icon | md 높이, `neutral` 면, 모서리 10, sliders 아이콘 (`.settings-btn`) |
 | 설정 창 | Drawer (Dialog를 오른쪽에 붙임) | 폭 460(휴대폰 100%), surface 면, `shadow-high`, 뒤 `overlay`; 열릴 때 오른쪽에서 300ms (`dialog.drawer`) |
 | 카메라 + 작업 기록 | Section 하나, 안을 실선으로 | 위 카메라 두 장(4:3 Card), 아래 기록 제목·필터·목록. 목록만 스크롤 (`.workspace`, `.log`) |
 | 작업 기록 필터 | SegmentedControl + Badge | 전체 / 주의와 오류 + 개수 Badge (`.log-filter`) |
 | 연결 표시 | StatusDot + Text supporting | 8px 점 + 글 "연결됨/연결 중/연결 끊김" (`.conn`) |
 | 상태 이름 | StatusDot + Text label | 점 색은 `--state`, 글은 secondary (`.state-label`) |
-| 단계 · 시도 횟수 | Badge neutral | 높이 20, 알약, `background-gray` + `text-gray`, supporting 500 (`.badge`) |
+| 시도 횟수 · 기록 개수 | Badge neutral | 높이 20, 알약, `background-gray` + `text-gray`, supporting 500 (`.badge`) |
+| 단계 트랙 | Stepper (가로 4칸) | 칸마다 위 3px 선 + supporting 글. 지나온·지금 칸은 `accent` 선, 지금 칸 글은 600; 정리 중에만 보임 (`.steps`) |
+| 경과·걸린 시간 | Text supporting | 상태 줄 오른쪽 끝, tabular-nums. 정리 중 "N초 경과", 끝나면 "N초 걸림" (`.elapsed`) |
+| 새로 쌓인 기록 줄 | (움직임) | `info-muted` 면에서 투명으로 1.6초 가라앉음, 한 번만. 움직임 줄이기면 없음 (`.notis li.new`) |
 | 하는 일 한 문장 | Text heading-1(노트북) / display-3(휴대폰) | 400 굵기, `text-wrap: balance` (`.message`) |
 | 진행 막대 | ProgressBar | 8px, 홈 `border-emphasized`, 채움 `accent`, 끝나면 `success` (`.bar`) |
 | 상태·조작 · 비상정지 · 카메라·기록 | Section | surface 면, 모서리 12, 안쪽 16(노트북 20) (`.section`) |
-| 영상 한 장 | Card + AspectRatio 4:3 | card 면 + 1px `border`, 모서리 12, 위에 supporting 500 제목 (`.cam-frame`) |
+| 영상 한 장 | Card + AspectRatio 4:3 | card 면 + 1px `border`, 모서리 12, 위에 supporting 500 제목; 제목 오른쪽 끝에 영상이 올 때만 StatusDot(success) + "실시간" (`.cam-frame`, `.live`) |
+| 영상이 없을 때 | EmptyState | 카드 가운데 `video-off` 28px(icon-secondary) + 한 문장 (`.cam-note`) |
 | 조작 버튼 | Button primary / secondary / ghost | lg(40/48), 모서리 10, 덧칠 hover/pressed, disabled opacity .5 (`button`, `.primary`, `.ghost`) |
 | 멈추기를 기다리는 버튼 | Button isLoading | `aria-busy="true"` → 14px 고리 + "멈추는 중…" |
 | 비상정지 | Button destructive(기본값) | 56px, `error` 면 + 흰 글; 정리 화면과 설정 창에 하나씩 (`.estop`) |

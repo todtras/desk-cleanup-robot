@@ -104,6 +104,9 @@
   --icon-chevron-gray: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23474747' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --icon-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18'/%3E%3Cpath d='m6 6 12 12'/%3E%3C/svg%3E");
   --icon-sliders: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 4h-7'/%3E%3Cpath d='M10 4H3'/%3E%3Cpath d='M21 12h-9'/%3E%3Cpath d='M8 12H3'/%3E%3Cpath d='M21 20h-5'/%3E%3Cpath d='M12 20H3'/%3E%3Cpath d='M14 2v4'/%3E%3Cpath d='M8 10v4'/%3E%3Cpath d='M16 18v4'/%3E%3C/svg%3E");
+  --icon-video-off: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.66 6H14a2 2 0 0 1 2 2v2.5l5.248-3.062A.5.5 0 0 1 22 7.87v8.196'/%3E%3Cpath d='M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2'/%3E%3Cpath d='m2 2 20 20'/%3E%3C/svg%3E");
+  /* 이 프로그램의 표시: 집게가 물건을 잡는 모양 (머리말 마크와 탭 아이콘이 같이 쓴다) */
+  --icon-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v5'/%3E%3Cpath d='M8 8h8'/%3E%3Cpath d='M9 8v4l3 3 3-3V8'/%3E%3Ccircle cx='12' cy='19' r='2'/%3E%3C/svg%3E");
 }
 
 /* 손가락으로 누르는 기기: 누르는 것은 44px 이상 (Astryx 재정의 예시 값) */
@@ -184,6 +187,26 @@ html, body {
   padding: var(--spacing-2) var(--spacing-4);
   background: var(--color-background-surface);
   border-bottom: var(--border-width) solid var(--color-border);
+}
+
+/* 프로그램 마크: 검정 모서리 상자 안의 흰 집게. 제목 앞에 하나뿐인 장식이다 */
+.mark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: calc(-1 * var(--spacing-1));
+  border-radius: 8px;
+  background: var(--color-accent);
+}
+
+.mark::after {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-on-accent);
+  -webkit-mask: var(--icon-mark) center / 22px no-repeat;
+  mask: var(--icon-mark) center / 22px no-repeat;
 }
 
 .top h1 {
@@ -300,12 +323,33 @@ main {
 
 .cam { margin: 0; min-width: 0; display: grid; gap: var(--spacing-2); }
 
-/* 영상 제목은 label 역할: 작은 글, 중간 굵기, 진회색 */
+/* 영상 제목은 label 역할: 작은 글, 중간 굵기, 진회색. 오른쪽 끝에 '실시간' 표시 */
 .cam figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-height: var(--spacing-5);
   font-size: var(--font-size-sm);
   line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-medium);
   color: var(--color-text-secondary);
+}
+
+/* 영상이 실제로 오는 동안만 보이는 StatusDot(초록) + 글. 끊기면 사라지고 영상 자리의 안내가 대신 말한다 */
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-weight-normal);
+}
+
+.live::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-success);
 }
 
 /* 영상은 640x480(4:3). 비율을 고정해 두면 인식 박스를 % 좌표로 정확히 얹을 수 있다 */
@@ -358,11 +402,15 @@ main {
   white-space: nowrap;
 }
 
+/* 영상이 없을 때 그 자리에: 꺼진 카메라 아이콘 + 한 문장 */
 .cam-note {
   position: absolute;
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  display: grid;
+  justify-items: center;
+  gap: var(--spacing-2);
   width: 100%;
   padding: var(--spacing-3);
   color: var(--color-text-secondary);
@@ -370,6 +418,15 @@ main {
   line-height: var(--text-supporting-leading);
   font-weight: var(--font-weight-medium);
   text-align: center;
+}
+
+.cam-note::before {
+  content: "";
+  width: 28px;
+  height: 28px;
+  background: var(--color-icon-secondary);
+  -webkit-mask: var(--icon-video-off) center / contain no-repeat;
+  mask: var(--icon-video-off) center / contain no-repeat;
 }
 
 /* 작업 기록 — 카메라 아래, 실선 하나로 나눈다. 목록은 패널 안에서만 스크롤 */
@@ -450,6 +507,11 @@ main {
 
 .notis li span { overflow-wrap: anywhere; min-width: 0; }
 
+/* 새로 쌓인 줄은 정보 색 면에서 투명으로 가라앉는다 — 바뀐 곳을 한 번만 알리는 움직임 */
+.notis li.new { animation: settle 1.6s var(--ease-standard); }
+
+@keyframes settle { from { background: var(--color-info-muted); } to { background: transparent; } }
+
 /* ---------- 상태 ---------- */
 .status {
   display: grid;
@@ -509,6 +571,43 @@ main {
   white-space: nowrap;
 }
 
+/* 이번 정리의 경과·걸린 시간. 상태 줄 오른쪽 끝에 작게 */
+.elapsed {
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* 단계 트랙 (Stepper): 물건 하나를 정리하는 네 단계. 지나온 단계와 지금 단계는 검정 선, 남은 단계는 홈 색.
+   정리 중에만 보인다 */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacing-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.steps li {
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 3px solid var(--color-border-emphasized);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-sm);
+  line-height: var(--text-supporting-leading);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: border-color var(--duration-medium) var(--ease-standard), color var(--duration-medium) var(--ease-standard);
+}
+
+.steps li.done, .steps li[aria-current] { border-top-color: var(--color-accent); }
+.steps li[aria-current] { color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
+
 /* 로봇이 지금 하는 일을 말하는 한 문장 (Display 3, 보통 굵기). 이 화면에서 가장 큰 글은 이것 하나다 */
 .message {
   margin: var(--spacing-1) 0 0;
@@ -531,7 +630,7 @@ main {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   width: 100%;
-  margin-top: var(--spacing-3);
+  margin-top: var(--spacing-2);
 }
 
 .count {
@@ -560,7 +659,7 @@ main {
 .bar {
   width: 100%;
   height: 8px;
-  margin-top: var(--spacing-2);
+  margin-top: var(--spacing-1);
   border-radius: var(--radius-full);
   background: var(--color-border-emphasized);
   overflow: hidden;
@@ -605,7 +704,7 @@ main {
   display: grid;
   gap: var(--spacing-3);
   align-content: start;
-  margin-top: var(--spacing-2);
+  margin-top: var(--spacing-1);
   padding-top: var(--spacing-3);
   border-top: var(--border-width) solid var(--color-border);
 }

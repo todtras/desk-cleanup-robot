@@ -77,7 +77,7 @@ REASONS_HELP = " ".join(f"{k}={v}" for k, v in REASONS.items())
 REASONS["ㅗ"] = REASONS["h"]  # 한글 입력 상태에서 h
 CKPT = "outputs/train/act_pick_{}/checkpoints/{}/pretrained_model"  # 서버에서 받은 스텝 폴더. v2 = 2026-10-30 새 환경 데이터
 V3 = {"eraser", "paper"}  # v3(약한 위치 보강 녹화)가 있는 물체
-VERS = ("v2", "v3", "v4", "v4b", "v5", "v5t", "v6t")  # --ver. v4 = 칸당 시연 2~3개, v5 = 약 4개 (11/6 녹화), v5t = v5 앞 대기 자르고 v5 10만에서 이어 학습 (스텝 010000 = 10만+1만)
+VERS = ("v2", "v3", "v4", "v4b", "v5", "v5t", "v6t", "v4rl")  # v4rl = 테이프만: v4 + 강화학습 성공 시도, v4 10만에서 이어 학습 (train_tape_b.sh)  # --ver. v4 = 칸당 시연 2~3개, v5 = 약 4개 (11/6 녹화), v5t = v5 앞 대기 자르고 v5 10만에서 이어 학습 (스텝 010000 = 10만+1만)
 
 
 def ver_dir(name, ver):

@@ -1,0 +1,39 @@
+﻿time,class,conf,seconds,success,reason,step,fix,pan,reach,x,y,policy,fps,n_action_steps,smooth,max_seconds,yolo,commit
+2026-11-13T17:07:57,pen,0.68,13.3,y,,v5-100000,off,0.00,0.0,322,336,outputs/train/act_pick_pen_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-13T17:09:19,pen,0.75,14.9,y,,v5-100000,off,0.00,0.0,454,342,outputs/train/act_pick_pen_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-13T17:09:39,bottle,0.97,10.6,y,,v5-100000,off,0.00,0.0,322,295,outputs/train/act_pick_bottle_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-13T17:12:16,bottle,0.93,17.6,y,,v5-100000,off,0.00,0.0,484,319,outputs/train/act_pick_bottle_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-13T17:13:44,bottle,0.97,25.6,y,,v5-100000,off,0.00,0.0,327,326,outputs/train/act_pick_bottle_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-13T17:14:03,bottle,0.93,13.5,y,,v5-100000,off,0.00,0.0,499,299,outputs/train/act_pick_bottle_v5/checkpoints/100000/pretrained_model,15.0,60>30>20,0.3,30.0,models/best.pt,f518c9b-dirty
+2026-11-20T11:17:32,eraser,0.94,8.7,y,,v4a-100000,off,0.00,0.0,310,339,outputs/train/act_pick_eraser_v4a/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:17:46,eraser,0.91,8.7,y,,v4a-100000,off,0.00,0.0,414,334,outputs/train/act_pick_eraser_v4a/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:18:10,eraser,0.90,18.5,n,덜 뻗음(뒤),v4a-100000,off,0.00,0.0,207,332,outputs/train/act_pick_eraser_v4a/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:18:26,paper,0.92,10.2,n,빗나감-왼쪽,v4-100000,off,0.00,0.0,438,325,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:18:47,paper,0.94,15.3,n,빗나감-오른쪽,v4-100000,off,0.00,0.0,211,331,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:19:02,paper,0.94,9.2,y,,v4-100000,off,0.00,0.0,310,324,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:22:14,paper,0.95,11.3,n,,v4-100000,off,0.00,0.0,445,329,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ph3,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:22:28,paper,0.77,8.2,y,,v4-100000,off,0.00,0.0,203,321,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ph3,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:22:44,paper,0.83,10.8,y,,v4-100000,off,0.00,0.0,414,319,outputs/train/act_pick_paper_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ph3,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-20T11:23:00,eraser,0.98,10.1,n,너무 뻗음(앞),v4a-100000,off,0.00,0.0,433,338,outputs/train/act_pick_eraser_v4a/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ph3,0.3,20,models/best.pt,8f6257c-dirty
+2026-11-27T13:47:14,pen,0.86,7.0,y,,v4-100000,off,0.00,0.0,459,399,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:47:29,pen,0.79,9.3,y,,v4-100000,off,0.00,0.0,306,389,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:47:46,pen,0.82,11.4,n,높이-덜 내려감,v4-100000,off,0.00,0.0,174,393,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:47:59,pen,0.78,7.5,y,,v4-100000,off,0.00,0.0,464,341,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:48:12,pen,0.87,7.6,y,,v4-100000,off,0.00,0.0,316,333,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:48:37,pen,0.84,19.6,n,쥠 감지 안 됨,v4-100000,off,0.00,0.0,181,339,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:48:50,pen,0.69,7.6,y,,v4-100000,off,0.00,0.0,448,278,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:49:04,pen,0.49,8.2,y,,v4-100000,off,0.00,0.0,314,275,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:49:30,pen,0.78,20.7,n,빗나감-왼쪽,v4-100000,off,0.00,0.0,195,267,outputs/train/act_pick_pen_v4/checkpoints/100000/pretrained_model,30,60>20 g1 d180 bg pf ap45,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:50:22,tape,0.94,7.6,y,,v4-100000,off,0.00,0.0,463,390,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:50:36,tape,0.89,9.3,n,너무 뻗음(앞),v4-100000,off,0.00,0.0,307,390,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:50:53,tape,0.91,10.7,n,덜 뻗음(뒤),v4-100000,off,0.00,0.0,167,389,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:51:10,tape,0.92,12.1,n,빗나감-왼쪽+너무 뻗음(앞),v4-100000,off,0.00,0.0,461,333,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:51:24,tape,0.92,8.4,n,너무 뻗음(앞),v4-100000,off,0.00,0.0,310,328,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:51:38,tape,0.89,8.0,y,,v4-100000,off,0.00,0.0,180,327,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:51:52,tape,0.93,8.5,n,너무 뻗음(앞),v4-100000,off,0.00,0.0,451,278,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:52:05,tape,0.91,7.6,y,,v4-100000,off,0.00,0.0,309,271,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:52:19,tape,0.94,7.7,n,빗나감-왼쪽,v4-100000,off,0.00,0.0,193,266,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:53:07,tape,0.96,7.6,y,,v4-100000,off,0.00,0.0,464,388,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3 lh10,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:53:31,tape,0.89,17.7,n,너무 뻗음(앞),v4-100000,off,0.00,0.0,300,390,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3 lh10,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:53:47,tape,0.90,10.5,y,,v4-100000,off,0.00,0.0,179,384,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3 lh10,0.3,20,models/best.pt,aec0cb4-dirty
+2026-11-27T13:54:06,tape,0.92,13.9,n,높이-덜 내려감,v4-100000,off,0.00,0.0,457,335,outputs/train/act_pick_tape_v4/checkpoints/100000/pretrained_model,30,100>20 g1 d180 bg pf ap45 ph3 lh10,0.3,20,models/best.pt,aec0cb4-dirty

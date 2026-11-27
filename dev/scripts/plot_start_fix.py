@@ -1,4 +1,4 @@
-"""보고서 그림: 출발 대응(대기 건너뛰기 + 예측별 동작 수 60 30 20)의 효과 (11/13). 결과: doc/results/v5_start_fix.png
+"""보고서 그림: 출발 대응(대기 건너뛰기 + 예측별 동작 수 60 30 20)의 효과 (11/13). 결과: doc/기록/results/v5_start_fix.png
 A = 같은 시작 화면 10개 중 출발 못 하는 화면 수 (다시 보기 전까지 팔 5관절 합 15도 미만 이동), 대응 전(40동작씩) vs 후
 B, C = 실제 예시: 같은 시작 화면을 계속 넣고(= 로봇이 아직 안 움직였을 때) 실행되는 동작을 따라감. 세로축 = 첫 동작에서 벗어난 정도
     대응 전은 40동작마다 같은 화면을 다시 보고 같은 짧은 동작을 반복 (실물의 움찔거림, 출발 못 함)
@@ -88,6 +88,6 @@ for ax, (ver, step, k, title) in zip(axes[1:], EXAMPLES):
     ax.set_title(title, loc="left", color=INK, fontsize=11)
 
 fig.tight_layout()
-out = Path(__file__).resolve().parents[2] / "doc/results/v5_start_fix.png"
+out = Path(__file__).resolve().parents[2] / "doc/기록/results/v5_start_fix.png"
 fig.savefig(out, dpi=200, facecolor=SURFACE)
 print(out)

@@ -1,4 +1,4 @@
-"""보고서 그림: v5 시작 대기 문제와 대응 (11/13). 결과: doc/results/v5_start_wait.png
+"""보고서 그림: v5 시작 대기 문제와 대응 (11/13). 결과: doc/기록/results/v5_start_wait.png
 A = 시연 시작에서 1초 넘게 가만히 있던 에피소드 비율 (물병, 첫 동작과 팔 5관절 차이 합 5도 이내)
 B = 같은 시작 화면 10개를 계속 넣었을 때 (= 로봇이 아직 안 움직였을 때), 화면을 다시 보기 전까지 팔이 첫 동작에서 최대 몇 도 벗어나나
     (팔 5관절 차이 합). 대응 전 = 40동작씩 → 첫 40동작, 대응 후 = 대기 건너뛰기 + 60 30 20 → 첫 60동작.
@@ -62,6 +62,6 @@ b.scatter([], [], color=AFTER, label="대응 후 (대기 건너뛰기 + 60·30·
 b.legend(loc="upper center", bbox_to_anchor=(0.5, -0.1), ncol=2, frameon=False, labelcolor=INK2, fontsize=9)
 
 fig.tight_layout()
-out = Path(__file__).resolve().parents[2] / "doc/results/v5_start_wait.png"
+out = Path(__file__).resolve().parents[2] / "doc/기록/results/v5_start_wait.png"
 fig.savefig(out, dpi=200, facecolor=SURFACE)
 print(out)

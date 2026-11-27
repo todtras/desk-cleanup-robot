@@ -5,7 +5,15 @@ PhysicalAI 로봇팔(SO-101 leader/follower) 모방학습·강화학습 프로�
 ## 구조
 
 ```
-doc/                   기획서, 발표자료
+doc/
+├── 01_기획/            기획서, 기획 발표
+├── 02_중간보고/        중간보고서, 시연 영상
+├── 03_PI발표/          PI 발표 자료 (_deck_build: 덱 생성 스크립트)
+├── 기록/               progress.md(회차별), 실험기록.md, 강화학습 계획, results/(원본 로그·그림)
+├── 가이드/             UI 개발, 라벨링, 학습 가이드
+├── 수정요청/           팀원에게 보내는 MMDD_수정요청.md
+├── images/             문서·발표용 사진과 그림
+└── 데이터/             Roboflow 데이터셋 내보내기 (git 미추적)
 dev/
 ├── requirements.txt    pip install -r requirements.txt 로 환경 재현
 ├── scripts/            캘리브레이션/진단용 스크립트

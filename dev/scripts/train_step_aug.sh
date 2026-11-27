@@ -5,7 +5,7 @@
 # 사용 (서버): tmux new -d -s aug 'bash ~/train_step_aug.sh 2>&1 | tee ~/train_step_aug.log; bash'
 P=~/lerobot-env/bin/python
 out=$HOME/train/act_pick_step_k10aug
-BASE=6.39  # 증강 없는 k10 1만 평균 오차 (doc/results/1116_step_offline_eval.csv)
+BASE=6.39  # 증강 없는 k10 1만 평균 오차 (doc/기록/results/1116_step_offline_eval.csv)
 eps=$(python3 -c "print('[' + ','.join(str(b + i) for b in (0, 15, 30) for i in range(10)) + ']')")
 if [ ! -e "$out/checkpoints/last" ]; then
   rm -rf "$out"

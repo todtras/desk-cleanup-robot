@@ -121,7 +121,8 @@ CLASS_RUN_OPTS = {"tape": {"steps": (100, 20)}}  # 물체별 덮어쓰기. 테�
 # 물체별 접근 모드 (coarse-to-fine) 기본값: 물체 → 접근 뒤 관절 이동량 제한 {관절: (아래, 위)} (접근 자세 기준 도, None = 제한 없음), None = 접근만.
 # 여기 없는 물체는 전체 ACT. 11/20 같은 자리 3곳: 종이 전체 ACT 1/3, 접근 1/3(양옆 바깥으로 빗나감), 접근 + 좌우 ±3 2/3 / 지우개 전체 ACT 1/3, 접근 2/3, 묶기 더하면 이상
 # 테이프: 오후에 출발을 못 하고 시작 자세로 돌아감 → 접근 모드(너무 앞으로 뻗음), + shoulder_lift +20 제한도 잘 안 돼서 전체 ACT로 되돌림 (11/20)
-CLASS_APPROACH = {"paper": {"shoulder_pan": (-3.0, 3.0)}, "eraser": None}
+# 11/27 같은 9칸: 펜 전체 ACT 3/9 → 접근 6/9, 테이프 전체 ACT 1/9 → 접근 + 좌우 ±3 3/9 (강화학습 A+B는 1/9) → 둘 다 접근으로
+CLASS_APPROACH = {"paper": {"shoulder_pan": (-3.0, 3.0)}, "tape": {"shoulder_pan": (-3.0, 3.0)}, "eraser": None, "pen": None}
 EMPTY_GRIP = 2.5  # 그리퍼가 이보다 닫혀 있으면 빈손 (펜을 쥐어도 3.9). 그리퍼 다시 캘리브레이션하면 다시 볼 것
 EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4, "paper": 1.4}  # 종이: 시연에서 쥔 뒤 그리퍼 ≤2.5가 18% (v4 107개, 눌려서 납작) → 2.5면 쥐고도 빈손 판정 (11/20 뒷줄 x 328). 1.4 이하는 3%
 LIFT_EXTRA = {"stepS": 15, "stepM": 15, "stepL": 15}  # 쥔 뒤 어깨를 이만큼(도) 더 들어 올림. 부품 시연은 쥔 뒤 5도만 들어서(펜 15.5, 지우개 12) 정책도 거의 안 듦 (11/13)  # 얇은 부품은 쥐어도 1.7 (시연 45개 모두), 빈손 끝까지 닫으면 약 1
@@ -866,6 +867,29 @@ def choose_classes(only):
     return [names[int(i) - 1] for i in r.split()]
 
 
+def connect_robot(robot, tries=5):
+    """robot.connect()에서 카메라만 가끔 안 열림 (11/27: 단독으로는 열리는 번호가 run_auto 안에서 DSHOW 'can't be used to capture by index').
+    모터 연결은 된 상태라 못 연 카메라만 1초 간격으로 다시 열고 나머지 설정(configure)을 마저 함. 모터 오류는 그대로 냄"""
+    try:
+        return robot.connect()
+    except ConnectionError as e:
+        if not robot.bus.is_connected:
+            raise
+        print(f"카메라 연결 실패 → 다시 시도: {e}")
+    for name, cam in robot.cameras.items():
+        for i in range(tries):
+            if cam.is_connected:
+                break
+            time.sleep(1)
+            try:
+                cam.connect()
+            except ConnectionError:
+                print(f"  {name} 카메라 다시 시도 {i + 1}/{tries} 실패")
+                if i == tries - 1:
+                    raise
+    robot.configure()
+
+
 def main():
     global LOG, HEAD_SHIFT, PART_VER, PART_STEP
     ap = argparse.ArgumentParser()
@@ -906,7 +930,7 @@ def main():
     ap.add_argument("--approach", nargs="?", const="all", default="auto", choices=["auto", "all", "off"],
                     help="coarse-to-fine: YOLO 위치로 접근 자세(configs/robot/approach_fit_lead<N>.json, approach_map.py)까지 먼저 옮긴 뒤 ACT가 이어서 집음. "
                          "생략(auto) = CLASS_APPROACH 물체(종이·지우개)만, --approach = 전부 (기록 run_log_approach.csv), --approach off = 안 씀")
-    ap.add_argument("--approach_lead", type=int, default=45, choices=[30, 45, 60], help="--approach에서 접근 자세 = 시연에서 쥐기 시작 몇 프레임 전 자세 (30Hz). 클수록 물체에서 멀리 멈춤. 90은 시연마다 너무 달라 안 씀")
+    ap.add_argument("--approach_lead", type=int, default=45, choices=[30, 45, 60, 90], help="--approach에서 접근 자세 = 시연에서 쥐기 시작 몇 프레임 전 자세 (30Hz). 클수록 물체에서 멀리 멈춤. 90은 시연마다 높이 차이가 커서(지우개 lift 오차 약 30도) 시험용 (11/27 지우개가 너무 낮게 접근해 열어 둠)")
     ap.add_argument("--pan_hold", type=float, default=None, help="접근 모드에서 접근 뒤 ACT의 좌우 회전(shoulder_pan)을 접근 자세 ± 이 도 안으로 묶음. 생략하면 CLASS_APPROACH (종이 3)")
     ap.add_argument("--lift_hold", type=float, default=None, help="접근 모드에서 접근 뒤 shoulder_lift가 접근 자세 + 이 도보다 앞으로 못 뻗게. 생략하면 CLASS_APPROACH (기본 물체 없음, 11/20 테이프에 +20 시도)")
     ap.add_argument("--part_ver", default=PART_VER, help="부품(stepS·M·L) 공용 정책 버전: k5/k10/k15 = 길이별 시연 5/10/15개로 학습")
@@ -987,7 +1011,7 @@ def main():
         collector = Collector(features, robot.name, cfg["dataset"]["single_task"])
     rl = {}  # 물체 → BanditPolicy (강화학습 A)
 
-    robot.connect()
+    connect_robot(robot)
     if teleop:
         teleop.connect()
     try:
@@ -1013,8 +1037,10 @@ def main():
                 auto_miss = 0
                 if det is None:
                     cv2.imwrite("outputs/last_head.jpg", cv2.cvtColor(robot.get_observation()["head"], cv2.COLOR_RGB2BGR))
-                    print("탐지된 물체 없음 → 종료. head 화면: outputs/last_head.jpg (책상이 안 보이면 카메라 번호 확인)")
-                    break
+                    print("탐지된 물체 없음. head 화면: outputs/last_head.jpg (책상이 안 보이면 카메라 번호 확인)")
+                    if args.auto or input("물체를 놓고 Enter = 다시 보기, q = 종료: ").strip().lower() == "q":
+                        break  # 11/27: 로봇 바로 앞 칸은 팔에 가려 신뢰도가 0.3 근처라 한 장 놓치면 측정이 끝나 버렸음
+                    continue
                 name, conf, box = det
                 seen = name  # YOLO가 본 종류 (교차 시험이면 정책과 다를 수 있음)
                 if args.use_policy:

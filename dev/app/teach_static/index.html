@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>품목 추가 도구</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231b1b1b'/%3E%3Cg transform='translate(4 4)' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v5'/%3E%3Cpath d='M8 8h8'/%3E%3Cpath d='M9 8v4l3 3 3-3V8'/%3E%3Ccircle cx='12' cy='19' r='2'/%3E%3C/g%3E%3C/svg%3E">
+<!-- 웹 대시보드와 같은 디자인 (토큰·머리말·버튼·선택 상자·단계 선택) -->
+<link rel="stylesheet" href="/ui/style.css">
+<style>
+  main.teach { display: block; max-width: 1280px; margin: 0 auto; }
+  .stepper { margin-bottom: var(--spacing-4); max-width: 640px; }
+  .stepper .num { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: var(--spacing-2); border-radius: 50%;
+                  background: var(--color-neutral); font-size: var(--font-size-xs); }
+  .stepper .radio:has(input:checked) .num { background: var(--color-accent); color: var(--color-on-accent); }
+  .pane { display: none; } .pane.on { display: grid; gap: var(--spacing-4); }
+  .section > .hint { margin-top: var(--spacing-1); }
+  .form { display: flex; flex-wrap: wrap; gap: var(--spacing-3); align-items: end; margin-top: var(--spacing-4); }
+  .form label { display: grid; gap: var(--spacing-1); font-size: var(--font-size-sm); color: var(--color-text-secondary); min-width: 160px; }
+  .form input { min-height: var(--size-element-md); padding: 0 var(--spacing-3); border: 0; border-radius: var(--radius-element);
+                background: var(--color-neutral); color: var(--color-text-primary); font: inherit; font-weight: var(--font-weight-medium); }
+  .cams { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--spacing-3); margin-top: var(--spacing-4); }
+  .camcard { margin: 0; display: grid; gap: var(--spacing-2); }
+  .camcard img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-element); background: var(--color-background-muted); }
+  .camcard figcaption { display: flex; justify-content: space-between; gap: var(--spacing-2); font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+  .pill { padding: 0 var(--spacing-2); border-radius: var(--radius-full); font-size: var(--font-size-xs); font-weight: var(--font-weight-medium); }
+  .pill.head { background: var(--color-info-muted); color: var(--color-on-info-muted); }
+  .pill.wrist { background: var(--color-success-muted); color: var(--color-on-success-muted); }
+  .keys { display: flex; gap: var(--spacing-2); flex-wrap: wrap; }
+  .log { margin: 0; padding: var(--spacing-3); border-radius: var(--radius-element); background: var(--color-background-muted);
+         font: var(--font-size-sm) / 1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 240px; overflow: auto; color: var(--color-text-secondary); }
+  /* 지도 페이지(demo_map)의 화면은 가로에 맞춘 640x480 비율 → 칸도 4:3으로 (고정 높이면 넓은 화면에서 아래가 잘림, 11/27) */
+  .map { display: block; width: min(100%, 960px); aspect-ratio: 4 / 3; height: auto; border: 0; border-radius: var(--radius-container); background: var(--color-background-muted); }
+  .board { display: inline-grid; gap: var(--spacing-2); margin-top: var(--spacing-4); justify-items: center; }
+  .board .mid { display: flex; align-items: center; gap: var(--spacing-3); }
+  .board .side { width: 48px; text-align: center; font-size: var(--font-size-xs); color: var(--color-text-secondary); }
+  .board .end { padding: var(--spacing-1) var(--spacing-3); border-radius: var(--radius-full); background: var(--color-neutral);
+                font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); color: var(--color-text-secondary); }
+  .board .end.robot { background: var(--color-accent); color: var(--color-on-accent); }
+  .grid9 { display: grid; grid-template-columns: repeat(3, 72px); gap: var(--spacing-2); }
+  .grid9 div { height: 72px; border-radius: var(--radius-element); display: grid; place-items: center; font-size: var(--font-size-sm);
+               background: var(--color-neutral); color: var(--color-text-secondary); }
+  .grid9 .y { background: var(--color-success-muted); color: var(--color-on-success-muted); font-weight: var(--font-weight-semibold); }
+  .grid9 .next { outline: 3px solid var(--color-accent); outline-offset: -3px; color: var(--color-text-primary); font-weight: var(--font-weight-semibold); }
+  .grid9 .n { background: var(--color-error-muted); color: var(--color-on-error-muted); font-weight: var(--font-weight-semibold); }
+  .msg { margin: 0; font-size: var(--font-size-sm); color: var(--color-text-secondary); }
+  .msg.err { color: var(--color-text-error); }
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="mark" aria-hidden="true"></span>
+  <h1>품목 추가 도구</h1>
+  <p class="hint">카메라 확인 → 시연 녹화 → 학습 → 9칸 평가</p>
+</header>
+
+<main class="teach">
+  <div class="radios stepper" role="radiogroup" aria-label="단계">
+    <label class="radio"><input type="radio" name="step" value="cam" checked><span><span class="num">1</span>준비</span></label>
+    <label class="radio"><input type="radio" name="step" value="rec"><span><span class="num">2</span>시연 녹화</span></label>
+    <label class="radio"><input type="radio" name="step" value="train"><span><span class="num">3</span>학습</span></label>
+    <label class="radio"><input type="radio" name="step" value="eval"><span><span class="num">4</span>평가</span></label>
+  </div>
+
+  <div class="pane on" id="cam">
+    <section class="section">
+      <h2>로봇 연결</h2>
+      <p class="hint">팔로워(움직이는 팔)와 리더(손으로 잡는 팔)의 포트를 고르세요. 새 컴퓨터는 USB를 꽂는 순서에 따라 번호가 달라요. 모르겠으면 한쪽 USB를 뽑았다 꽂으며 목록에서 사라지는 번호를 보세요.</p>
+      <div class="form">
+        <label>팔로워 포트<select id="follower"></select></label>
+        <label>리더 포트<select id="leader"></select></label>
+        <button id="savePorts" type="button">저장</button>
+        <p class="msg" id="portMsg"></p>
+      </div>
+    </section>
+    <section class="section">
+      <h2>카메라 확인</h2>
+      <p class="hint">연결된 카메라를 모두 열어 봅니다. 작업대 화면을 head, 그리퍼 화면을 wrist로 고르세요. 구도는 학습 때 기준과 어긋난 정도입니다 (2px 이내 권장).</p>
+      <div class="form">
+        <button class="primary" id="scan" type="button">카메라 다시 찾기</button>
+        <label>head 번호<select id="headSel"></select></label>
+        <label>wrist 번호<select id="wristSel"></select></label>
+        <button id="saveCams" type="button">저장</button>
+        <p class="msg" id="camMsg"></p>
+      </div>
+      <div class="cams" id="cams"></div>
+      <div class="form">
+        <button id="saveRef" type="button">지금 화면을 구도 기준으로 저장</button>
+        <p class="msg" id="refMsg">새 환경이면 카메라를 고정하고 책상을 비운 뒤 한 번 눌러 주세요. 이후 '구도'는 이 화면과 비교해요.</p>
+      </div>
+    </section>
+    <section class="section">
+      <h2>학습 서버</h2>
+      <p class="hint">GPU가 있는 서버에 ssh로 접속해 학습해요. 서버에는 lerobot 환경만 있으면 되고, 필요한 스크립트는 학습할 때 자동으로 올라가요.</p>
+      <div class="form">
+        <label>ssh 주소 (예: user@서버 또는 ~/.ssh/config 이름)<input id="srv"></label>
+        <label>서버의 lerobot 환경 경로<input id="srvEnv"></label>
+        <button id="saveSrv" type="button">저장</button>
+        <button id="checkSrv" type="button">연결 확인</button>
+        <p class="msg" id="srvMsg"></p>
+      </div>
+    </section>
+  </div>
+
+  <div class="pane" id="rec">
+    <section class="section">
+      <h2>시연 녹화</h2>
+      <p class="hint">리더 팔로 집어 보이면 녹화됩니다. 지도에서 붉은 칸(시연 4개 미만)에 물체를 놓고 녹화하세요. 아래 버튼은 키보드의 → ← Esc와 같습니다.</p>
+      <div class="form">
+        <label>물체<select id="recCls"></select></label>
+        <label>데이터 이름<input id="recName"></label>
+        <label>녹화 횟수<input id="recEps" type="number" value="10" min="1"></label>
+        <label>한 번 길이(초)<input id="recSec" type="number" value="15" min="5"></label>
+        <button class="primary" id="recStart" type="button">녹화 시작</button>
+      </div>
+      <div class="form keys">
+        <button data-key="next" type="button">다음 (→)</button>
+        <button data-key="redo" type="button">다시 녹화 (←)</button>
+        <button data-key="stop" type="button">녹화 끝 (Esc)</button>
+        <p class="msg" id="recMsg"></p>
+      </div>
+    </section>
+    <section class="section">
+      <h2>시연 위치 지도</h2>
+      <p class="hint">녹화가 시작되면 실시간 작업대 화면과 지금까지 시연한 위치가 나옵니다.</p>
+      <iframe class="map" id="map" title="시연 위치 지도" style="margin-top:var(--spacing-3)"></iframe>
+      <pre class="log" id="recLog" style="margin-top:var(--spacing-3)">녹화 기록이 여기에 나옵니다</pre>
+    </section>
+  </div>
+
+  <div class="pane" id="train">
+    <section class="section">
+      <h2>학습</h2>
+      <p class="hint">새 시연을 서버로 올려 앞쪽 대기 구간을 자르고 학습한 뒤 결과를 받아 옵니다. 모양이 비슷한 기존 정책이 있으면 이어 학습이 빠르고(2만 스텝, 약 1.5시간), 없으면 새 정책을 처음부터 학습해요(10만 스텝 권장, 약 7시간, 시연 50개 이상 권장).</p>
+      <div class="form">
+        <label>새 시연<select id="trName"></select></label>
+        <label>이어 학습할 정책<select id="trBase"></select></label>
+        <label>학습 스텝<input id="trSteps" type="number" value="20000" step="5000"></label>
+        <label>합칠 기존 시연 (쉼표)<input id="trMerge" placeholder="예: pick_pen_v4"></label>
+        <button class="primary" id="trStart" type="button">학습 시작</button>
+        <p class="msg" id="trMsg"></p>
+      </div>
+      <pre class="log" id="trLog" style="margin-top:var(--spacing-4)">대기 중</pre>
+    </section>
+  </div>
+
+  <div class="pane" id="eval">
+    <section class="section">
+      <h2>9칸 평가</h2>
+      <p class="hint">작업대의 9칸(테이프 표시)에 물체를 하나씩 놓고 집기를 시험합니다. 테두리 친 "다음" 칸에 놓고, 새로 뜨는 창에서 시도마다 성공 y / 실패 n을 입력하세요.</p>
+      <div class="form">
+        <label>물체<select id="evCls"></select></label>
+        <label>버전<input id="evVer" value="v4"></label>
+        <label>스텝<input id="evStep" value="100000"></label>
+        <button class="primary" id="evStart" type="button">평가 시작</button>
+      </div>
+      <div class="board">
+        <div class="end">📷 헤드 카메라 쪽</div>
+        <div class="mid">
+          <span class="side">로봇<br>왼쪽</span>
+          <div class="grid9" id="grid"></div>
+          <span class="side">로봇<br>오른쪽</span>
+        </div>
+        <div class="end robot">🦾 로봇팔</div>
+      </div>
+      <p class="msg" id="evMsg" style="margin-top:var(--spacing-2)">로봇팔 뒤에서 작업대를 바라본 배치예요</p>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const api = async (path, opts = {}) => {
+  const r = await fetch(path, { headers: { "Content-Type": "application/json" }, ...opts });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.detail || r.statusText);
+  return j;
+};
+const post = (path, body, method = "POST") => api(path, { method, body: JSON.stringify(body) });
+const fill = (sel, items, value) => { sel.innerHTML = items.map((v) => `<option>${v}</option>`).join(""); if (value !== undefined) sel.value = value; };
+const say = (el, text, err = false) => { el.textContent = text; el.className = "msg" + (err ? " err" : ""); };
+
+document.querySelectorAll('input[name="step"]').forEach((r) => r.onchange = () => {
+  document.querySelectorAll(".pane").forEach((p) => p.classList.toggle("on", p.id === r.value));
+});
+
+let info, since = null, mapWait = null;
+async function load() {
+  info = await api("/api/info");
+  [$("#recCls"), $("#evCls")].forEach((s) => fill(s, info.objects));
+  fill($("#trName"), info.datasets);
+  $("#trBase").innerHTML = '<option value="">새 정책 (처음부터)</option>' + info.policies.map((v) => `<option>${v}</option>`).join("");
+  $("#trBase").onchange = () => $("#trSteps").value = $("#trBase").value ? 20000 : 100000;
+  $("#trBase").onchange();
+  // 저장된 포트가 지금 안 보이면 (USB를 안 꽂음) "연결 안 됨"으로 남겨 두고 바꾸지 않음
+  const portOpts = (cur) => [...new Set([...info.ports, cur])].map((v) => `<option value="${v}">${v}${info.ports.includes(v) ? "" : " (연결 안 됨)"}</option>`).join("");
+  $("#follower").innerHTML = portOpts(info.follower); $("#follower").value = info.follower;
+  $("#leader").innerHTML = portOpts(info.leader); $("#leader").value = info.leader;
+  $("#srv").value = info.settings.server; $("#srvEnv").value = info.settings.env;
+  fill($("#headSel"), [0, 1, 2, 3], info.head); fill($("#wristSel"), [0, 1, 2, 3], info.wrist);
+  const syncName = () => $("#recName").value = `pick_${$("#recCls").value}_d${info.today}`;
+  $("#recCls").onchange = syncName; syncName();
+}
+
+$("#scan").onclick = async () => {
+  say($("#camMsg"), "카메라를 여는 중이에요 (10~20초)"); $("#cams").innerHTML = "";
+  try {
+    const cams = await api("/api/cams");
+    $("#cams").innerHTML = cams.map((c) => `<figure class="camcard">${c.ok ? `<img src="data:image/jpeg;base64,${c.jpg}" alt="${c.index}번 카메라 화면">` : `<img alt="">`}
+      <figcaption><b>${c.index}번</b><span>${c.ok ? (c.align || "") : "안 열림"}</span>
+      ${c.index === info.head ? '<span class="pill head">head</span>' : c.index === info.wrist ? '<span class="pill wrist">wrist</span>' : ""}</figcaption></figure>`).join("");
+    say($("#camMsg"), "");
+  } catch (e) { say($("#camMsg"), e.message, true); }
+};
+$("#savePorts").onclick = async () => {
+  try { const r = await post("/api/ports", { follower: $("#follower").value, leader: $("#leader").value }, "PUT");
+        say($("#portMsg"), `저장했어요: 팔로워 ${r.follower}, 리더 ${r.leader}`); } catch (e) { say($("#portMsg"), e.message, true); }
+};
+$("#saveRef").onclick = async () => {
+  say($("#refMsg"), "head 카메라를 여는 중이에요");
+  try { const r = await api("/api/ref", { method: "POST" }); say($("#refMsg"), `기준 화면을 저장했어요 (${r.ref})`); }
+  catch (e) { say($("#refMsg"), e.message, true); }
+};
+$("#saveSrv").onclick = async () => {
+  await post("/api/server", { server: $("#srv").value, env: $("#srvEnv").value }, "PUT"); say($("#srvMsg"), "저장했어요");
+};
+$("#checkSrv").onclick = async () => {
+  say($("#srvMsg"), "서버에 접속하는 중이에요");
+  const r = await api("/api/server/check", { method: "POST" }); say($("#srvMsg"), r.msg, !r.ok);
+};
+$("#saveCams").onclick = async () => {
+  const r = await post("/api/cams", { head: +$("#headSel").value, wrist: +$("#wristSel").value }, "PUT");
+  info.head = r.head; info.wrist = r.wrist; say($("#camMsg"), `저장했어요: head ${r.head}번, wrist ${r.wrist}번`);
+};
+
+$("#recStart").onclick = async () => {
+  try {
+    const r = await post("/api/record", { cls: $("#recCls").value, name: $("#recName").value, episodes: +$("#recEps").value, seconds: +$("#recSec").value });
+    say($("#recMsg"), (r.resume ? "이어서 녹화해요. " : "새로 녹화해요. ") + "로봇과 카메라를 연결하는 중이에요 (20~30초)");
+    mapWait = r.map;
+  } catch (e) { say($("#recMsg"), e.message, true); }
+};
+document.querySelectorAll("[data-key]").forEach((b) => b.onclick = () => post("/api/key", { key: b.dataset.key }));
+
+$("#trStart").onclick = async () => {
+  try {
+    await post("/api/train", { name: $("#trName").value, base: $("#trBase").value, steps: +$("#trSteps").value,
+      merge: $("#trMerge").value.split(",").map((s) => s.trim()).filter(Boolean) });
+    say($("#trMsg"), "학습을 시작했어요. 2만 스텝에 약 1.5시간 걸려요");
+  } catch (e) { say($("#trMsg"), e.message, true); }
+};
+
+$("#evStart").onclick = async () => {
+  try {
+    since = (await post("/api/eval", { cls: $("#evCls").value, ver: $("#evVer").value, step: $("#evStep").value })).since;
+    say($("#evMsg"), "새로 뜬 창에서 시도마다 y / n을 입력하세요");
+  } catch (e) { say($("#evMsg"), e.message, true); }
+};
+function drawGrid(res = {}) {
+  const order = ["F-L", "F-C", "F-R", "M-L", "M-C", "M-R", "N-L", "N-C", "N-R"];  // 화면 배치: 로봇 뒤에서 본 모습 (위 = 카메라 쪽 먼 줄, 아래 = 로봇팔 쪽, 왼쪽 = 로봇 왼쪽)
+  const seq = ["F-L", "F-C", "F-R", "M-L", "M-C", "M-R", "N-L", "N-C", "N-R"];  // 놓는 순서 (서버 ORDER와 같음)
+  const next = since ? seq.find((k) => !res[k]) : null;
+  const name = { "F": "먼 줄", "M": "가운데 줄", "N": "가까운 줄", "L": "로봇 왼쪽", "C": "가운데", "R": "로봇 오른쪽" };
+  $("#grid").innerHTML = order.map((k) => `<div class="${res[k] || (k === next ? "next" : "")}">${res[k] === "y" ? "성공" : res[k] === "n" ? "실패" : k === next ? "다음" : ""}</div>`).join("");
+  const done = Object.values(res);
+  if (since) say($("#evMsg"), (done.length ? `${done.filter((v) => v === "y").length}/${done.length} 성공 · ` : "")
+    + (next ? `다음: ${name[next[0]]} ${name[next[2]]}` : "9칸 끝"));
+}
+
+async function poll() {
+  try {
+    const s = await api("/api/status");
+    $("#recStart").disabled = s.record;
+    $("#trStart").disabled = s.train.state === "running";
+    if (s.record_log.length) $("#recLog").textContent = s.record_log.join("\n");
+    if (mapWait && s.record && (await api("/api/mapready")).ready) { $("#map").src = mapWait; mapWait = null; say($("#recMsg"), "녹화 중이에요"); }
+    if (mapWait && !s.record && s.record_log.length) { say($("#recMsg"), "녹화 프로그램이 꺼졌어요. 아래 기록의 마지막 줄을 확인하세요", true); mapWait = null; }
+    if (s.train.name) $("#trLog").textContent = [`[${s.train.state}] ${s.train.name}`, ...s.train.log, s.train.progress].filter(Boolean).join("\n");
+    if (since) drawGrid(await api(`/api/eval?cls=${encodeURIComponent($("#evCls").value)}&since=${encodeURIComponent(since)}`));
+  } catch (e) { /* 서버 재시작 중 */ }
+}
+load().then(() => {
+  // 주소로 단계 바로 열기 (예: #step=eval&cls=pen&since=2026-11-27T13:47:00 → 그 시각 이후 펜 평가 결과). 발표 화면 캡처용
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("step")) document.querySelector(`input[name="step"][value="${h.get("step")}"]`)?.click();
+  if (h.get("cls")) $("#evCls").value = h.get("cls");
+  if (h.get("since")) since = h.get("since");
+  drawGrid(); poll(); setInterval(poll, 3000);
+});
+</script>
+</body>
+</html>

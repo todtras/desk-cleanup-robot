@@ -8,20 +8,20 @@
     "gripper.pos": 13.89
   },
   "bin_pen_above": {
-    "shoulder_pan.pos": 88.4,
-    "shoulder_lift.pos": 17.36,
-    "elbow_flex.pos": -37.98,
-    "wrist_flex.pos": 66.42,
-    "wrist_roll.pos": 87.69,
-    "gripper.pos": 4.27
+    "shoulder_pan.pos": 89.71,
+    "shoulder_lift.pos": 30.37,
+    "elbow_flex.pos": -46.59,
+    "wrist_flex.pos": 73.89,
+    "wrist_roll.pos": 86.11,
+    "gripper.pos": 4.34
   },
   "bin_pen_drop": {
-    "shoulder_pan.pos": 88.4,
-    "shoulder_lift.pos": 31.96,
-    "elbow_flex.pos": -26.46,
-    "wrist_flex.pos": 55.16,
-    "wrist_roll.pos": 87.69,
-    "gripper.pos": 16.76
+    "shoulder_pan.pos": 89.8,
+    "shoulder_lift.pos": 45.67,
+    "elbow_flex.pos": -39.3,
+    "wrist_flex.pos": 62.02,
+    "wrist_roll.pos": 86.64,
+    "gripper.pos": 22.1
   },
   "bin_office_above": {
     "shoulder_pan.pos": 74.59,
@@ -54,5 +54,117 @@
     "wrist_flex.pos": -7.43,
     "wrist_roll.pos": 105.01,
     "gripper.pos": 47.4
+  },
+  "bin_bottle_above": {
+    "shoulder_pan.pos": 55.87,
+    "shoulder_lift.pos": 29.32,
+    "elbow_flex.pos": -49.32,
+    "wrist_flex.pos": 32.22,
+    "wrist_roll.pos": 89.45,
+    "gripper.pos": 15.29
+  },
+  "bin_bottle_drop": {
+    "shoulder_pan.pos": 53.93,
+    "shoulder_lift.pos": 20.0,
+    "elbow_flex.pos": -14.07,
+    "wrist_flex.pos": 18.86,
+    "wrist_roll.pos": 102.37,
+    "gripper.pos": 38.72
+  },
+  "bin_paper_above": {
+    "shoulder_pan.pos": 56.4,
+    "shoulder_lift.pos": 41.01,
+    "elbow_flex.pos": -46.42,
+    "wrist_flex.pos": 40.66,
+    "wrist_roll.pos": 79.34,
+    "gripper.pos": 2.34
+  },
+  "bin_paper_drop": {
+    "shoulder_pan.pos": 56.4,
+    "shoulder_lift.pos": 41.01,
+    "elbow_flex.pos": -16.53,
+    "wrist_flex.pos": 17.1,
+    "wrist_roll.pos": 91.56,
+    "gripper.pos": 55.14
+  },
+  "bin_tape_above": {
+    "shoulder_pan.pos": 75.56,
+    "shoulder_lift.pos": 14.81,
+    "elbow_flex.pos": -9.67,
+    "wrist_flex.pos": 44.88,
+    "wrist_roll.pos": 73.63,
+    "gripper.pos": 4.87
+  },
+  "bin_tape_drop": {
+    "shoulder_pan.pos": 75.47,
+    "shoulder_lift.pos": 41.54,
+    "elbow_flex.pos": -27.52,
+    "wrist_flex.pos": 49.01,
+    "wrist_roll.pos": 73.63,
+    "gripper.pos": 27.44
+  },
+  "bin_eraser_above": {
+    "shoulder_pan.pos": 91.65,
+    "shoulder_lift.pos": 38.73,
+    "elbow_flex.pos": -59.6,
+    "wrist_flex.pos": 80.4,
+    "wrist_roll.pos": 67.91,
+    "gripper.pos": 9.61
+  },
+  "bin_eraser_drop": {
+    "shoulder_pan.pos": 92.35,
+    "shoulder_lift.pos": 54.29,
+    "elbow_flex.pos": -50.73,
+    "wrist_flex.pos": 69.23,
+    "wrist_roll.pos": 74.07,
+    "gripper.pos": 28.44
+  },
+  "bin_stepS_above": {
+    "shoulder_pan.pos": 70.81,
+    "shoulder_lift.pos": 19.47,
+    "elbow_flex.pos": -20.57,
+    "wrist_flex.pos": 58.33,
+    "wrist_roll.pos": 63.87,
+    "gripper.pos": 1.87
+  },
+  "bin_stepS_drop": {
+    "shoulder_pan.pos": 72.75,
+    "shoulder_lift.pos": 41.01,
+    "elbow_flex.pos": -26.29,
+    "wrist_flex.pos": 49.54,
+    "wrist_roll.pos": 78.81,
+    "gripper.pos": 23.23
+  },
+  "bin_stepM_above": {
+    "shoulder_pan.pos": 52.26,
+    "shoulder_lift.pos": 39.69,
+    "elbow_flex.pos": -52.22,
+    "wrist_flex.pos": 53.76,
+    "wrist_roll.pos": 75.74,
+    "gripper.pos": 2.34
+  },
+  "bin_stepM_drop": {
+    "shoulder_pan.pos": 54.9,
+    "shoulder_lift.pos": 58.42,
+    "elbow_flex.pos": -47.82,
+    "wrist_flex.pos": 44.44,
+    "wrist_roll.pos": 81.45,
+    "gripper.pos": 25.9
+  },
+  "bin_stepL_above": {
+    "shoulder_pan.pos": 86.46,
+    "shoulder_lift.pos": 34.07,
+    "elbow_flex.pos": -57.05,
+    "wrist_flex.pos": 85.14,
+    "wrist_roll.pos": 82.51,
+    "gripper.pos": 2.27
+  },
+  "bin_stepL_drop": {
+    "shoulder_pan.pos": 89.45,
+    "shoulder_lift.pos": 55.78,
+    "elbow_flex.pos": -57.14,
+    "wrist_flex.pos": 77.14,
+    "wrist_roll.pos": 84.62,
+    "gripper.pos": 14.69
   }
 }

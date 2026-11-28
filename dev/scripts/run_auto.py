@@ -108,8 +108,14 @@ def step_label(name, step, ver="v2"):
     return step if v == "v2" else f"{v}-{step}"
 
 
-PLAN = {"tape": "office", "bottle": "trash", "pen": "pen", "eraser": "pen", "paper": "trash",
-        "stepS": "pen", "stepM": "pen", "stepL": "pen"}  # ponytail: 부품 수거함(A·B·C) 자리를 정하면 bin_partA 등 자세 저장 후 바꿀 것
+# 물체 → 놓는 수거함 자리. 자세는 물체별로: save_poses.py로 bin_<물체>_above / bin_<물체>_drop (예: bin_stepM_drop)을 저장하면 그걸 쓰고,
+# 없으면 그 자리 수거함 자세(bin_<수거함>_...)를 씀 (11/27: 물병용 쓰레기 수거함이 높아 부품이 크게 떨어짐 → 물체마다 높이를 따로 맞추게)
+BIN_OF = {"tape": "office", "bottle": "trash", "pen": "pen", "eraser": "pen", "paper": "trash",
+          "stepS": "office", "stepM": "trash", "stepL": "pen"}  # 부품 A·B·C는 실물 수거함 3개 자리를 나눠 씀
+PLAN = {o: o for o in BIN_OF}  # carry_and_drop(robot, PLAN[물체])는 bin_<물체>_... 자세를 씀
+for _o, _b in BIN_OF.items():
+    for _k in ("above", "drop"):
+        POSES.setdefault(f"bin_{_o}_{_k}", POSES[f"bin_{_b}_{_k}"])
 PART_POLICY = {"stepS": "step", "stepM": "step", "stepL": "step"}  # 계단 부품 3종은 정책 하나 (act_pick_step_<--part_ver>)  # YOLO 클래스 → 수거함 (정책은 act_pick_<클래스>)
 # 물체 묶음별 실행 기본값 (명령에서 --n_action_steps/--start_grip/--max_dps를 주면 고른 물체 전부에 그 값). 11/20 부품 실물에서 정함
 #  steps: 예측별 실행 동작 수, grip: 시작 전 그리퍼(None=그대로, 시연은 약 1에서 시작), dps: 관절 최대 속도(None=제한 없음)
@@ -126,11 +132,18 @@ CLASS_APPROACH = {"paper": {"shoulder_pan": (-3.0, 3.0)}, "tape": {"shoulder_pan
 EMPTY_GRIP = 2.5  # 그리퍼가 이보다 닫혀 있으면 빈손 (펜을 쥐어도 3.9). 그리퍼 다시 캘리브레이션하면 다시 볼 것
 EMPTY_GRIP_BY = {"stepS": 1.4, "stepM": 1.4, "stepL": 1.4, "paper": 1.4}  # 종이: 시연에서 쥔 뒤 그리퍼 ≤2.5가 18% (v4 107개, 눌려서 납작) → 2.5면 쥐고도 빈손 판정 (11/20 뒷줄 x 328). 1.4 이하는 3%
 LIFT_EXTRA = {"stepS": 15, "stepM": 15, "stepL": 15}  # 쥔 뒤 어깨를 이만큼(도) 더 들어 올림. 부품 시연은 쥔 뒤 5도만 들어서(펜 15.5, 지우개 12) 정책도 거의 안 듦 (11/13)  # 얇은 부품은 쥐어도 1.7 (시연 45개 모두), 빈손 끝까지 닫으면 약 1
+# 쥔 뒤 그리퍼 목표를 이만큼 더 닫음 (재학습 없이 쥐는 힘 키우기, 11/27). 위치 제어라 목표와 실제 차이만큼 힘이 나는데
+# 얇은 부품은 시연에서 쥔 값(약 1.7)과 실제가 거의 같아 힘이 거의 없었음 → 목표를 0(끝까지)으로. 토크 상한(lerobot 50%)은 그대로라 모터 과열 걱정은 같음
+GRIP_SQUEEZE = {"stepS": 10.0, "stepM": 10.0, "stepL": 10.0}
+# 쥐고 있는 동안만 그리퍼 모터를 세게: (P 계수, 토크 상한 0~1000). lerobot 기본은 P 16(떨림 방지), 토크 500(50%, 과열 방지).
+# 조이기만으로는 쥔 값(약 1.7)과 목표(0)의 차이가 작아 힘이 적음 → 같은 차이에서 힘을 키움. 놓을 때 기본값으로 되돌림 (11/27 긴 부품이 옮기다 떨어짐)
+GRIP_BOOST = {"stepL": (32, 700)}
+GRIP_DEFAULT = (16, 500)
 LIFT_ACTIONS = 30  # 쥔 뒤 정책을 더 돌리는 스텝 수 (= 시연 1초 분량. 시연에서 쥔 직후 들어올리는 동작)
 SEND_HZ = 60  # 모터에 보내는 빈도 (텔레옵과 같게). 정책 스텝 사이는 시간 기준 직선 보간
 FPS, CONF, IMGSZ = 30, 0.3, 640  # head 첫 프레임 기준 물병 탐지: 960/0.5 → 18/31, 640/0.3 → 30/31 (새 카메라 구도 0/19 → 11/19)
 CLASS_CONF = {"eraser": 0.6}  # 책상의 위치 표시 테이프를 지우개로 잡음 (11/13). 실제 지우개는 기록 21회 모두 0.86 이상. 펜은 0.47까지 있어 전체는 0.3 유지
-PAN_OFFSET = {}  # 클래스별 shoulder_pan 보정 (실물로 맞춤). 예전 tape 2.0은 v1 30k 기준이라 v2에서 뺌. 체크포인트 바꾸면 다시 맞출 것
+PAN_OFFSET = {"stepS": -2.0, "stepM": -2.0, "stepL": -2.0}  # 클래스별 shoulder_pan 보정 (실물로 맞춤, - = 로봇 왼쪽). 11/27 부품이 가운데에서도 로봇 오른쪽으로 스침 → -2에서 맞음 (섞기 끄기는 효과 없음). 예전 tape 2.0은 v1 30k 기준이라 뺌. 체크포인트 바꾸면 다시 맞출 것
 # ---------- 위치별 보정 (영점 조절) ----------
 # 정책은 물체가 양 끝·가까운 곳에 있을 때 일정하게 빗나감 → 물체 위치(YOLO 박스 중심 x)마다 보정값을 더함.
 #  pan: shoulder_pan에 더할 도. pan은 화면 x가 클수록(로봇 왼쪽) 작아짐 → +는 로봇 오른쪽으로
@@ -289,7 +302,20 @@ def bg_filler(group):
     return lambda img: np.where(m[..., None], ref, img) if img.shape == ref.shape else img
 
 
-def mask_others(img, boxes):
+PART_CENTER = (310, 332)  # 부품 투입 구역 한가운데 (head 화면). 11/20 부품 18/18 시도 위치의 평균 (x 250~365, y 325~340)
+
+
+def pick_key(d, order):
+    """여러 물체 중 다음에 집을 것을 고르는 정렬 키 (작을수록 먼저). 사무용품: 설정 순서 → 신뢰도.
+    부품: 종류와 상관없이 투입 구역 한가운데에서 가까운 것부터 (11/27: 시연이 가운데뿐이라 잘 잡히는 것부터 치워 나머지가 가운데 쪽에 남게)"""
+    name, conf, (x1, y1, x2, y2) = d
+    if name in PART_POLICY:
+        ranks = [order.index(p) for p in PART_POLICY if p in order]
+        return (min(ranks) if ranks else len(order), ((x1 + x2) / 2 - PART_CENTER[0]) ** 2 + ((y1 + y2) / 2 - PART_CENTER[1]) ** 2)
+    return (order.index(name) if name in order else len(order), -conf)
+
+
+def mask_others(img, boxes, keep=None):
     """head 화면에서 다른 물체 박스 자리를 주변 책상으로 메움 (OpenCV 인페인팅, 640x480에서 약 12ms).
     시연은 책상에 물체 하나만 두고 녹화해서, 다른 물체가 보이면 정책이 그쪽으로 끌리거나 흔들림 (11/13, 5종 동시 정리).
     단색으로 덮으면 사각형 자국이 남아 그것도 방해물처럼 보임 → 인페인팅.
@@ -297,6 +323,9 @@ def mask_others(img, boxes):
     m = np.zeros(img.shape[:2], np.uint8)
     for x1, y1, x2, y2 in boxes:
         m[max(0, y1 - MASK_PAD):y2 + MASK_PAD, max(0, x1 - MASK_PAD):x2 + MASK_PAD] = 255
+    if keep:  # 집을 물체는 지우지 않음: 가까이 붙은 다른 물체를 가리다 집을 물체까지 지워지던 문제 (11/27 부품 여러 개)
+        x1, y1, x2, y2 = keep
+        m[max(0, y1 - MASK_PAD):y2 + MASK_PAD, max(0, x1 - MASK_PAD):x2 + MASK_PAD] = 0
     return cv2.inpaint(img, m, 5, cv2.INPAINT_NS)
 
 
@@ -356,8 +385,8 @@ class Prefetcher:
     → 끝나면 예측을 시작한 뒤 지나간 스텝 수만큼 새 묶음 앞을 건너뛰고 이어서 실행 (lerobot async inference와 같은 생각, 노트북 안에서)
     n_exec·시작 대기 건너뛰기는 plan_chunks가 감싼 predict_action_chunk가 그대로 정함"""
 
-    def __init__(self, policy, pre, post, fps, blend=BLEND_STEPS):
-        self.policy, self.pre, self.post, self.fps, self.blend = policy, pre, post, fps, blend
+    def __init__(self, policy, pre, post, fps, blend=None):
+        self.policy, self.pre, self.post, self.fps, self.blend = policy, pre, post, fps, BLEND_STEPS if blend is None else blend
         self.dev = torch.device(policy.config.device)
         self.chunk, self.i, self.n_exec = None, 0, 0
         self.job, self.launch_i, self.infer_s = None, 0, 0.3  # 진행 중인 예측 (스레드, 결과), 시작한 시점의 i, 최근 예측 시간
@@ -420,7 +449,7 @@ class Prefetcher:
         return a
 
 
-def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, joint_hold=None, one_try=False):
+def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_offset, poll_key=key, extra=None, rec=None, steps=None, idle_skip=True, soft=0.0, mask=None, mask_keep=None, preopened=False, empty=EMPTY_GRIP, max_dps=None, bg=None, prefetch=False, joint_hold=None, one_try=False, squeeze=0.0, boost=None):
     """정책으로 seconds초 구동. 스페이스로 조기 종료. 물체를 쥐면 LIFT_ACTIONS만큼 더 돌려 들어올린 뒤 끝냄.
     반환: (눌린 키 ' '/'q'/None, 쥐었으면 그때 명령하던 그리퍼 값 아니면 None)
     poll_key: 키 입력 대신 쓸 함수 (웹 UI가 ' '/'q'를 넘김). ESTOP이 켜지면 바로 멈춤
@@ -464,7 +493,7 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
                 if not g:  # 첫 스텝만: 정책이 본 화면 확인용
                     cv2.imwrite("outputs/bg_head.jpg", cv2.cvtColor(obs["head"], cv2.COLOR_RGB2BGR))
             if mask:  # 다른 물체 가리기 (정책 입력만, 쥠 감지·기록은 그대로)
-                obs["head"] = mask_others(obs["head"], mask)
+                obs["head"] = mask_others(obs["head"], mask, mask_keep)
                 if not g:  # 첫 스텝만
                     cv2.imwrite("outputs/masked_head.jpg", cv2.cvtColor(obs["head"], cv2.COLOR_RGB2BGR))  # 확인용: 정책이 본 첫 화면
             g.append(obs["gripper.pos"])
@@ -504,7 +533,11 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
                 rec.append((obs, act))
             calc.append(time.perf_counter() - t)
             if hold is None and grasped(g, fps, preopened, empty):
-                hold, lift, grip0 = act["gripper.pos"], LIFT_ACTIONS, g[-1]
+                hold, lift, grip0 = max(0.0, act["gripper.pos"] - squeeze), LIFT_ACTIONS, g[-1]
+                act["gripper.pos"] = hold  # 조이기: 쥔 뒤 그리퍼 목표를 더 닫힌 쪽으로 (seg가 같은 dict를 보내서 바로 반영)
+                if boost:
+                    with lock:  # 보내는 스레드와 버스를 같이 쓰지 않게
+                        grip_boost(robot, boost)
                 GRASP_POSE.clear()
                 GRASP_POSE.update({m: obs[m] for m in features[ACTION]["names"]})
                 print(f"쥠 감지 (그리퍼 {g[-1]:.1f}) → {LIFT_ACTIONS}스텝 더 들어올린 뒤 수거함 자세로")
@@ -512,7 +545,8 @@ def run_policy(robot, policy, pre, post, features, seconds, fps, smooth, pan_off
                 hold = None
                 print("그리퍼를 다시 벌림 → 쥠 취소, 정책 계속")
             elif hold is not None:
-                hold, lift = act["gripper.pos"], lift - 1  # 들어올리는 동안도 정책이 그리퍼를 더 조일 수 있음 → 마지막 명령값을 유지
+                hold, lift = min(act["gripper.pos"], hold) if squeeze else act["gripper.pos"], lift - 1  # 들어올리는 동안도 정책이 그리퍼를 더 조일 수 있음 → 마지막 명령값을 유지 (조이기면 더 닫힌 쪽)
+                act["gripper.pos"] = hold
             elif one_try and missed(g, fps, preopened, empty):  # 한 번 놓치면 이번 시도 끝 (강화학습)
                 print(f"놓침 (그리퍼 {g[-1]:.1f}, 빈손) → 이번 시도 끝, 복귀")
                 break
@@ -710,9 +744,17 @@ def pick_reset_cell(box, rng=np.random):
     return x + rng.uniform(-RESET_JITTER, RESET_JITTER), y + rng.uniform(-RESET_JITTER, RESET_JITTER)
 
 
+def grip_boost(robot, gains=None):
+    """그리퍼 P 계수·토크 상한 바꾸기 (RAM 레지스터라 전원을 끄면 기본으로 돌아감). None = 기본값으로"""
+    p, t = gains or GRIP_DEFAULT
+    robot.bus.write("P_Coefficient", "gripper", p)
+    robot.bus.write("Torque_Limit", "gripper", t)
+
+
 def release_and_home(robot, bin_name):
     now = {k: v for k, v in robot.get_observation().items() if k.endswith(".pos")}
     move_to(robot, {**now, "gripper.pos": POSES[f"bin_{bin_name}_drop"]["gripper.pos"]}, 0.5)  # 자세 그대로 그리퍼만 열기
+    grip_boost(robot)
     time.sleep(0.5)
     move_to(robot, POSES["home"], 3.0)
 
@@ -723,7 +765,10 @@ def carry_and_drop(robot, bin_name, hold):
     move_to(robot, keep(f"bin_{bin_name}_above"), 3.0)
     move_to(robot, keep(f"bin_{bin_name}_drop"), 1.0)
     move_to(robot, POSES[f"bin_{bin_name}_drop"], 0.5)  # 그리퍼 열기
+    grip_boost(robot)
     time.sleep(0.5)
+    # 수거함 안에서 바로 home으로 가면 벽에 걸림 (11/27 물체별로 낮게 놓으면서) → 그리퍼를 연 채 위쪽 자세로 올라간 뒤 home
+    move_to(robot, {**POSES[f"bin_{bin_name}_above"], "gripper.pos": POSES[f"bin_{bin_name}_drop"]["gripper.pos"]}, 1.0)
     move_to(robot, POSES["home"], 3.0)
 
 
@@ -846,7 +891,8 @@ def pick_kwargs(args, name, pre, ap_pose, fillers):
     steps, _, dps, bg_on, pf = run_opts(args, name)
     hold = approach_opts(args, name)[1]
     return dict(steps=steps, max_dps=dps, bg=fillers[name in PART_POLICY] if bg_on else None, prefetch=pf, preopened=pre,
-                empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP), joint_hold=(ap_pose, hold) if pre and hold else None)
+                empty=EMPTY_GRIP_BY.get(name, EMPTY_GRIP), joint_hold=(ap_pose, hold) if pre and hold else None,
+                squeeze=GRIP_SQUEEZE.get(name, 0.0), boost=GRIP_BOOST.get(name))
 
 
 def choose_classes(only):
@@ -896,7 +942,7 @@ def main():
     ap.add_argument("--yolo", default="models/best.pt")
     ap.add_argument("--step", default="100000", help="사무용품 체크포인트 스텝 폴더 (010000 ~ 100000, v5는 200000·260000도). 기본 v4 10만 = 웹 앱과 같음 (11/20 기본값 변경, 전엔 v2 1만)")
     ap.add_argument("--only", nargs="+", help="집을 물체 (예: --only stepS stepM stepL). 없으면 시작할 때 번호로 고름")
-    ap.add_argument("--ver", choices=VERS, default="v4", help="데이터 버전. v3는 지우개·종이만(나머지 v2), v4의 지우개는 v4a, v4b는 지우개만 B")
+    ap.add_argument("--ver", default="v4", help="데이터 버전 (VERS 외에 품목 추가 도구가 만든 이름도 됨, 예: d1127t = act_pick_<물체>_d1127t). v3는 지우개·종이만(나머지 v2), v4의 지우개는 v4a, v4b는 지우개만 B")
     ap.add_argument("--v3", dest="ver", action="store_const", const="v3", help="= --ver v3 (예전 명령 호환)")
     ap.add_argument("--stats", action="store_true", help="로봇 없이 run_log.csv 성공률만 출력")
     ap.add_argument("--seconds", type=float, default=20, help="정책 최대 실행 시간 (녹화 episode_time_s와 비슷하게)")
@@ -910,6 +956,7 @@ def main():
     ap.add_argument("--max_dps", type=float, default=None, help="관절별 최대 속도(도/초), 전체 구간. 0 = 끔. 생략하면 RUN_OPTS (부품 150, 사무용품 180). 부품 시연 상위 0.1%%: wrist_flex 260, 나머지 55~130")
     ap.add_argument("--start_grip", type=float, default=None, help="정책 시작 전 그리퍼를 이 값으로. -1 = 끔. 생략하면 RUN_OPTS (둘 다 1). 시연 시작은 거의 모두 약 1, home은 13.9")
     ap.add_argument("--bg", choices=["on", "off"], default=None, help="책상 너머 위쪽 띠(바닥 슬리퍼·오른쪽 위 사람 자리) 정책 입력을 시연 화면으로 덮기. 생략하면 RUN_OPTS (둘 다 on). 첫 화면 outputs/bg_head.jpg")
+    ap.add_argument("--blend", type=int, default=None, help="동작 묶음 전환 때 섞는 동작 수 (기본 BLEND_STEPS 10). 0 = 섞지 않음 (11/20 부품 18/18은 섞기 추가 전)")
     ap.add_argument("--prefetch", choices=["on", "off"], default=None, help="백그라운드 예측: 다음 동작 묶음을 미리 예측해 CPU 추론 멈춤(약 270ms) 없앰. 생략하면 RUN_OPTS (둘 다 on)")
     ap.add_argument("--smooth", type=float, default=0.3, help="동작 평활 (1=끔, 작을수록 부드럽지만 늦게 따라감). 10k 체크포인트 기준 0.3이면 시연 데이터 수준")
     ap.add_argument("--no_pan_fit", action="store_true", help="위치별 좌우 회전 보정(PAN_FIT) 끄기 (비교 시험용)")
@@ -939,6 +986,9 @@ def main():
     ap.add_argument("--obj", help="--use_policy와 함께: 실제로 놓은 물체 이름 (기록의 class 칸). 예: tape2, screw")
     ap.add_argument("--head_shift", type=float, nargs=2, metavar=("DX", "DY"), help="head 화면을 옮겨 학습 때 구도에 맞춤 (check_head의 dx, dy 부호 반대로). 기록은 run_log_shift_<dx>_<dy>.csv")
     args = ap.parse_args()
+    if args.blend is not None:
+        global BLEND_STEPS
+        BLEND_STEPS = args.blend
     if args.auto and not args.rl:
         raise SystemExit("--auto는 --rl train|eval과 같이 써야 함 (자동 판정은 강화학습 모드에서만)")
     if args.reset and not args.rl:
@@ -1024,7 +1074,7 @@ def main():
             auto_miss = 0  # --auto: 물체가 안 보인 횟수
             while True:
                 found = detect_all(model, robot.get_observation()["head"], set(model.names.values()) if args.use_policy else policies)
-                det = max(found, key=lambda d: d[1]) if found else None
+                det = min(found, key=lambda d: pick_key(d, [])) if found else None  # 사무용품은 신뢰도 순, 부품은 투입 구역 가운데에서 가까운 것부터
                 if det is None and args.use_policy:  # 새 물체는 YOLO가 모를 수 있음 → 위치 없이 정책만 실행
                     if input("탐지된 물체 없음. 물체를 놓고 Enter = 그래도 정책 실행 (위치 기록 없음), q = 종료: ").strip().lower() == "q":
                         break
@@ -1079,7 +1129,7 @@ def main():
                 else:
                     k, hold = run_policy(robot, *policies[name], features, min(args.seconds, RL_SECONDS) if args.rl else args.seconds, args.fps, args.smooth, pan,
                                          extra=reach_fix(name, reach), rec=rec, idle_skip=not args.no_idle_skip, soft=args.soft_start,
-                                         mask=[b for _, _, b in found if b != box] if args.mask_others else None,
+                                         mask=[b for _, _, b in found if b != box] if args.mask_others else None, mask_keep=box,
                                          one_try=bool(args.rl), **pick_kwargs(args, name, pre, ap_pose, bg_fill))
                 if args.collect and k in INTERVENE:
                     frames, grip = takeover(robot, teleop, features)

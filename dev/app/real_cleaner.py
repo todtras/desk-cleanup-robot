@@ -24,6 +24,11 @@ from ultralytics import YOLO  # noqa: E402
 
 from app.cleaner import BINS, OBJECTS, load_settings, SETTINGS_FILE  # noqa: E402
 
+# 부품 3종: 팀원 cleaner.py(가짜 로봇)에는 아직 없음 (doc/수정요청/1127_수정요청.md 2번) → 실제 로봇 쪽에서 먼저 넣음.
+# 이름·분류함은 app.js의 OBJECTS·BINS와 같게. 실제로 놓는 자리는 ra.BIN_OF, 자세는 물체별 bin_<물체>_drop (없으면 그 자리 수거함 자세)
+OBJECTS = {**OBJECTS, "stepS": "짧은 부품", "stepM": "중간 부품", "stepL": "긴 부품"}
+BINS = {**BINS, "stepS": "부품 A", "stepM": "부품 B", "stepL": "부품 C"}
+
 LOG = Path("outputs/app_log.csv")  # 웹으로 돌린 시도 기록 (run_log.csv와 섞지 않음)
 FPS = {"normal": 30, "slow": 15}  # 속도 설정 → 정책 fps. 11/20 run_auto 실물 측정이 모두 30 (전엔 15·10: 보간 전송 전엔 30을 못 따라감)
 SECONDS = 20  # 정책 최대 시간 (보통 속도 기준, 느리게면 비례해서 늘림). run_auto 기본과 같음
@@ -201,8 +206,8 @@ class RealCleaner:
             self._set(progress={"done": done, "failed": failed, "remaining": len(todo)})
             if not todo:
                 break
-            order = s.get("order", PICK_ORDER)  # 앞에 있는 종류부터. 같은 종류끼리는 신뢰도 높은 것부터
-            name, conf, box = min(todo, key=lambda d: (order.index(d[0]) if d[0] in order else len(order), -d[1]))
+            order = s.get("order", PICK_ORDER)  # 앞에 있는 종류부터. 같은 종류끼리는 신뢰도 높은 것부터, 부품은 투입 구역 가운데에서 가까운 것부터
+            name, conf, box = min(todo, key=lambda d: ra.pick_key(d, order))
             self.boxes = [(n, c, b, (n, b) == (name, box)) for n, c, b, _ in self.boxes]
             ok, reason = False, ""
             for attempt in range(1 + s.get("max_retries", 1)):
@@ -215,7 +220,7 @@ class RealCleaner:
                 key, hold = ra.run_policy(self.robot, *self.policies[name], self.features, seconds, fps, 0.3,
                                           ra.PAN_OFFSET.get(name, 0.0) + (s.get("pan_scale", 1.0) * ra.pan_fix(name, ra.step_label(name, self.step, self.ver), box) if s.get("pan_fit", True) else 0.0),
                                           extra=ra.reach_fix(name, ra.reach_px(name, ra.step_label(name, self.step, self.ver), box)), poll_key=lambda: "q" if self.cmd == "stop" else None,
-                                          soft=SOFT_START, mask=[b for _, _, b in todo if b != box] if s.get("mask_others", True) else None,
+                                          soft=SOFT_START, mask=[b for _, _, b in todo if b != box] if s.get("mask_others", True) else None, mask_keep=box,
                                           **ra.pick_kwargs(ra.RUN_DEFAULTS, name, pre, ap_pose, self.fillers))
                 if ra.ESTOP.is_set():
                     return

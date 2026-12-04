@@ -131,14 +131,21 @@ def panel(sl, x, y, w, h, title, body, size=14.5, fill=PANEL, tsize=16.5, accent
         text(sl, x + 0.22, y + 0.58, w - 0.4, h - 0.66, body, size=size, bullet=True, space=3)
 
 
-def pic(sl, path, x, y, w, h, line=LINE):
+def pic(sl, path, x, y, w, h, line=LINE, fx=0.5, fy=0.5, fit=None):
+    # fx, fy: which part to keep when cropping (0 = left/top, 1 = right/bottom)
+    # fit: background color -> show the whole image inside the box instead of cropping
     iw, ih = Image.open(path).size
-    p = sl.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
     tr, ir = w / h, iw / ih
+    if fit:
+        rect(sl, x, y, w, h, fit)
+        bw, bh = (w, w / ir) if ir > tr else (h * ir, h)
+        p = sl.shapes.add_picture(path, Inches(x + (w - bw) / 2), Inches(y + (h - bh) / 2), Inches(bw), Inches(bh))
+        return p
+    p = sl.shapes.add_picture(path, Inches(x), Inches(y), Inches(w), Inches(h))
     if ir > tr:
-        c = (1 - tr / ir) / 2; p.crop_left = p.crop_right = c
+        c = 1 - tr / ir; p.crop_left = c * fx; p.crop_right = c * (1 - fx)
     else:
-        c = (1 - ir / tr) / 2; p.crop_top = p.crop_bottom = c
+        c = 1 - ir / tr; p.crop_top = c * fy; p.crop_bottom = c * (1 - fy)
     if line:
         p.line.color.rgb = rgb(line); p.line.width = Pt(0.75)
     return p
@@ -364,7 +371,7 @@ bw = (LW - 4 * 0.14) / 5
 for i, (im, h, d) in enumerate(steps):
     bx = X0 + i * (bw + 0.14)
     rect(sl, bx, 3.18, bw, 3.0, PANEL); rect(sl, bx, 6.12, bw, 0.06, BP[i])
-    pic(sl, src(im), bx, 3.18, bw, 1.55, line=None)
+    pic(sl, src(im), bx, 3.18, bw, 1.55, line=None, fit='FFFFFF' if im == 's27_8.jpg' else None)
     text(sl, bx + 0.12, 4.8, bw - 0.2, 0.4, h, size=15, bold=True)
     text(sl, bx + 0.12, 5.2, bw - 0.2, 0.95, d, size=14)
 head(sl, X0, 6.33, 6, '동작 흐름')
@@ -619,7 +626,7 @@ rect(sl, RX, Y0, RW, CBH, TINT); rect(sl, RX, Y0, 0.07, CBH, BLUE)
 text(sl, RX + 0.25, Y0 + 0.2, RW - 0.4, 0.38, '필수 장비비', size=15, bold=True, color=SUB)
 text(sl, RX + 0.25, Y0 + 0.7, RW - 0.4, 0.95, '35~60만 원', size=44, bold=True, color=BLUE)
 text(sl, RX + 0.25, Y0 + 1.8, RW - 0.4, 1.05, ['로봇팔 키트 + 카메라 2대', '설치/학습 인력 제외 (프로토타입 기준)'], size=14.5, color=SUB, bullet=True)
-pic(sl, src('s25_9.jpg'), RX, 4.85, RW, 1.95)
+pic(sl, src('s25_9.jpg'), RX, 4.85, RW, 1.95, fy=1)
 cap(sl, RX, 6.83, RW, '실제 작업 환경 (로봇팔, 카메라, 노트북)')
 panel(sl, RX, 7.27, RW, 3.23, '다음 측정',
       ['같은 조건에서 사람과 로봇의 시간당 처리 개수 비교', '수거함 이동까지 포함한 사이클 시간 측정',
@@ -757,11 +764,11 @@ LW = 11.2
 pw = (LW - 2 * 0.15) / 3
 for i, (im, c_) in enumerate(ph):
     px, py = X0 + (i % 3) * (pw + 0.15), Y0 + (i // 3) * 2.72
-    pic(sl, src(im), px, py, pw, 2.3)
+    pic(sl, src(im), px, py, pw, 2.3, fit='0C0C0C' if im == 's25_7.jpg' else None)
     cap(sl, px, py + 2.32, pw, c_)
-pic(sl, src('s27_8.jpg'), X0, 7.3, 6.0, 2.8)
+pic(sl, src('s27_8.jpg'), X0, 7.3, 6.0, 2.8, fit='FFFFFF')
 cap(sl, X0, 10.12, 6.0, '5종 실패 지도: 빨간 X = 로봇 실패 위치')
-pic(sl, src('s27_5.jpg'), X0 + 6.15, 7.3, LW - 6.15, 2.8)
+pic(sl, src('s27_5.jpg'), X0 + 6.15, 7.3, LW - 6.15, 2.8, fy=1)
 cap(sl, X0 + 6.15, 10.12, LW - 6.15, '시연 위치 지도: 칸 숫자 = 시연 수')
 RX = X0 + LW + 0.25; RW = XR - RX
 iw2 = (RW - 0.15) / 2

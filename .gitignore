@@ -19,7 +19,7 @@ dev/configs/app_settings.json
 # 비밀·개인 정보 (공개 저장소)
 lab_ed25519*
 연결안내.md
-doc/AI융합교육원_제출자료/*.pdf
+doc/AI융합교육원_제출자료/
 .claude/
 # 로컬 백업·원본 데이터
 _백업*/

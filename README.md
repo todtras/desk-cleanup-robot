@@ -1,57 +1,152 @@
-# 26_2_intern — 데스크 정리 로봇팔 프로젝트
+# 모방학습(ACT) 기반 로봇팔 물품 피킹·분류 시스템
 
-PhysicalAI 로봇팔(SO-101 leader/follower) 모방학습·강화학습 프로젝트.
+> 웨어하우스 관리 시스템 프로토타입 · 2026-2 기업체험형 문제해결 인턴십 ((주)파운드리머, 팀 녹차라떼잉)
 
-## 구조
+SO-101 로봇팔이 작업대 위 물품을 카메라로 알아보고(YOLO), 사람이 보여 준 시연을 학습한 정책(ACT)으로 집어서, 종류별 수거함에 넣습니다.
+새 품목은 리더 팔로 5~10번 집어 보이면 추가할 수 있습니다.
 
-```
-doc/
-├── 01_기획/            기획서, 기획 발표
-├── 02_중간보고/        중간보고서, 시연 영상
-├── 03_PI발표/          PI 발표 자료 (_deck_build: 덱 생성 스크립트)
-├── 기록/               progress.md(회차별), 실험기록.md, 강화학습 계획, results/(원본 로그·그림)
-├── 가이드/             UI 개발, 라벨링, 학습 가이드
-├── 수정요청/           팀원에게 보내는 MMDD_수정요청.md
-├── images/             문서·발표용 사진과 그림
-└── 데이터/             Roboflow 데이터셋 내보내기 (git 미추적)
-dev/
-├── requirements.txt    pip install -r requirements.txt 로 환경 재현
-├── scripts/            캘리브레이션/진단용 스크립트
-├── configs/
-│   ├── robot/            카메라·포트·calibration 설정
-│   └── training/          lerobot-train용 실행 config (IL/RL 공용)
-└── outputs/             (git 미추적) 녹화 데이터셋, 체크포인트, 캡처 이미지
-```
+| 항목 | 결과 |
+|---|---|
+| 대상 품목 | 사무용품 5종(물병, 종이, 테이프, 펜, 지우개), 공장 부품 3종(소, 중, 대) |
+| 성공률 | 작업 구역 30/33 (91%), 가장자리 포함 9칸 전체 30/45 (67%) |
+| 1개 처리 시간 | 약 11초 (성공 기준 7~16초) |
+| 실행 환경 | 노트북 CPU (학습만 GPU 서버) |
 
-## 셋업
+시연 영상: [부품 분류(2배속)](doc/시연_부품_2배속.mp4) · [비상정지](doc/시연_비상정지_배속.mp4)
 
-```bash
-cd dev
+---
+
+## 1. 준비물
+
+| 구분 | 내용 |
+|---|---|
+| 로봇 | SO-101 팔로워 팔 1대 + 리더 팔 1대(시연·새 품목 추가용), 전원 어댑터 |
+| 카메라 | USB 카메라 2대: 작업대 전체를 위에서 보는 **head**, 그리퍼에 단 **wrist** |
+| 실행 PC | Windows 노트북 (GPU 불필요), Python 3.10 |
+| 학습 서버 | NVIDIA GPU가 있는 Linux 서버 (새 품목을 학습할 때만) |
+| 작업대 | 카메라 스탠드와 로봇 받침을 단단히 고정. 수거함 3~6개 |
+
+> 카메라나 로봇 위치가 몇 px만 바뀌어도 성공률이 크게 떨어집니다. 설치 후에는 움직이지 마세요.
+
+## 2. 설치 (처음 한 번)
+
+```powershell
+git clone https://github.com/todtras/desk-cleanup-robot.git
+cd desk-cleanup-robot\dev
 python -m venv .venv
-.venv/Scripts/activate   # Windows
+.venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## 로봇 연결/캘리브레이션
+YOLO(ultralytics)는 의존성 충돌을 피하려고 따로 설치합니다. `requirements.txt` 맨 아래 주석의 `pip install --no-deps ...` 줄을 그대로 실행하세요.
 
-```bash
-python -m lerobot.scripts.lerobot_find_port
-lerobot-setup-motors --teleop.type=so101_leader --teleop.port=<PORT>
-lerobot-calibrate --teleop.type=so101_leader --teleop.port=<PORT> --teleop.id=<ID>
+### 모델 파일 넣기
+
+학습된 모델은 용량 때문에 저장소에 없습니다. 팀에서 받거나, 직접 학습한 뒤([4장](#4-새-품목-추가하기)) 아래 위치에 둡니다.
+
+```
+dev/models/best.pt                                                   ← YOLO 물체 인식
+dev/outputs/train/act_pick_<물체>_<버전>/checkpoints/<스텝>/pretrained_model/   ← 물체별 ACT 정책
 ```
 
-## 데이터 수집
+예: `dev/outputs/train/act_pick_bottle_v4/checkpoints/100000/pretrained_model/`
 
-```bash
-lerobot-record --robot.type=so101_follower --robot.port=<PORT> --robot.id=<ID> \
-  --teleop.type=so101_leader --teleop.port=<PORT> --teleop.id=<ID> \
-  --dataset.repo_id=<repo> --dataset.single_task="<task>" --dataset.num_episodes=<N>
+### 로봇 연결과 캘리브레이션
+
+1. 로봇 두 대를 USB로 연결하고 포트 번호를 확인합니다. 모르면 한쪽 USB를 뽑았다 꽂으며 사라지는 번호를 봅니다.
+   ```powershell
+   python -m lerobot.scripts.lerobot_find_port
+   ```
+2. 캘리브레이션: 모든 관절을 가운데에 두고 화면 안내를 따릅니다(팔로워 → 리더 순).
+   ```powershell
+   lerobot-calibrate --robot.type=so101_follower --robot.port=COM4 --robot.id=fd_follower
+   lerobot-calibrate --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=fd_leader
+   ```
+3. 포트와 카메라 번호를 [`dev/configs/robot/record_pick.yaml`](dev/configs/robot/record_pick.yaml)에 적습니다. 카메라 번호는 USB를 꽂는 순서에 따라 바뀌므로 `python scripts/probe_cams.py`로 확인합니다.
+4. 홈 자세와 수거함 자세를 저장합니다. 리더 팔로 자세를 잡고 `s`를 눌러 이름(예: `home`, `bin_pen_drop`)을 입력하면 [`configs/robot/poses.json`](dev/configs/robot/poses.json)에 저장됩니다.
+   ```powershell
+   python scripts/save_poses.py
+   ```
+
+품목 추가 도구의 **1 준비** 화면에서 포트, 카메라, 구도 기준을 화면으로 설정할 수도 있습니다([4장](#4-새-품목-추가하기)).
+
+## 3. 사용하기: 정리 시작
+
+1. 작업대에서 카메라 시야 밖의 물건을 치우고, 물품을 작업 구역 안에 놓습니다.
+2. 저장소 폴더의 **`start_robot_web.bat`**을 더블클릭합니다. 서버가 켜지면 브라우저가 자동으로 `http://localhost:8000`을 엽니다.
+3. **정리 시작**을 누르면 물체가 없을 때까지 집어서 수거함에 넣습니다.
+
+| 버튼 | 동작 |
+|---|---|
+| 일시정지 | 지금 집던 물체까지만 넣고 멈춤 |
+| 중지 | 바로 홈 자세로 돌아옴 |
+| **비상정지** | 그 자세 그대로 즉시 멈춤. 이후 **물건 놓기** 버튼으로 쥔 물건을 내려놓음 |
+
+- 오른쪽 설정 창에서 정리할 품목, 순서, 속도, 재시도 횟수를 바꿀 수 있습니다(`dev/configs/app_settings.json`에 저장).
+- 같은 와이파이의 휴대폰에서도 `http://<노트북 IP>:8000`으로 조작할 수 있습니다. 크롬에서 안 열리면 다른 브라우저(삼성 인터넷 등)를 써 보세요.
+- 끝낼 때는 검은 서버 창을 닫습니다.
+- 로봇 없이 화면만 보려면 `dev`에서 `python -m uvicorn app.server:app --port 8000`을 실행합니다(녹화 영상을 재생하는 가짜 로봇).
+
+## 4. 새 품목 추가하기
+
+**`start_teach_tool.bat`**을 더블클릭하면 `http://localhost:8020`에 품목 추가 도구가 열립니다. 정리 화면(`start_robot_web.bat`)과 동시에 켜지 마세요. 둘 다 카메라와 로봇을 씁니다.
+
+| 단계 | 하는 일 |
+|---|---|
+| 1 준비 | 로봇 포트, head/wrist 카메라 번호, 구도 기준 화면, 학습 서버 ssh 주소 저장 (처음 한 번) |
+| 2 시연 녹화 | 지도에서 시연이 부족한 붉은 칸에 물체를 놓고 리더 팔로 집어 들어 보임. → 다음, ← 다시, Esc 끝 |
+| 3 학습 | 비슷한 기존 정책에서 이어 학습(약 1.5시간) 또는 새 정책(약 7시간). 서버로 올리고 결과를 받아 옴 |
+| 4 평가 | 9칸에 하나씩 놓고 성공 여부 입력, 칸별 결과 지도 확인 |
+
+- 필요한 시연 수: 정해진 투입 구역만 쓰면 종류당 5~10개, 작업대 전체를 쓰려면 50개 이상.
+- 시연은 그리퍼를 닫은 채 바로 출발하세요. 녹화 시작 후 가만히 있으면 로봇이 "기다리기"까지 배웁니다(도구가 앞 대기 구간을 자동으로 자르지만 짧을수록 좋습니다).
+- 새 물체를 인식하려면 YOLO도 다시 학습해야 합니다: [라벨링 가이드](doc/가이드/라벨링_가이드.md), [학습 가이드](doc/가이드/학습_가이드.md).
+- 자세한 설명: [품목 추가 도구 가이드](doc/가이드/품목추가_도구.md)
+
+## 5. 문제 해결
+
+| 증상 | 확인할 것 |
+|---|---|
+| 출발하지 못하고 꿈틀거림 | 책상 너머에 사람, 케이블 등 시연 때 없던 것이 보이는지. 작업대 위 다른 물건 치우기 |
+| 일정한 방향으로 빗나감 | 카메라 구도가 기준과 어긋났는지(품목 추가 도구 1 준비 화면의 구도 어긋남 px). 스탠드 나사 조이기 |
+| 카메라가 안 열림 | 두 카메라를 같은 USB 허브에 꽂지 말 것. 오래 쉬면 허브가 절전에 들어가니 다시 꽂거나 재시도 |
+| 카메라 화면이 바뀌어 나옴 | USB 순서에 따라 번호가 바뀜. `python scripts/probe_cams.py`로 확인 후 설정 수정 |
+| 시작하자마자 관절이 접힘 | 캘리브레이션 다시 하기 |
+| 캘리브레이션 중 `Magnitude ... exceeds 2047` | 가운데에 맞춰지지 않은 관절이 있음. 모든 관절을 가운데로 두고 다시 |
+| 로봇이 안 움직임 / 전압 경고 | 팔로워(12V)와 리더(6V) 어댑터가 바뀌어 꽂혔는지 |
+| 가장자리 물체를 못 집음 | 모방학습의 한계. 물품을 작업 구역(가운데) 안에 놓도록 운용 |
+
+## 6. 한계
+
+- 환경 변화에 민감합니다. 카메라 고정과 작업 구역 관리가 필수입니다.
+- 시연 범위 가장자리와 로봇 받침에 너무 가까운 곳은 잘 못 집습니다.
+- 여러 물체가 붙어 있으면 옆 물체에 걸립니다. 하나씩 투입하는 방식을 권장합니다.
+- 노트북 CPU에서 다음 동작 예측에 약 0.27초가 걸립니다(미리 예측해 멈춤은 없앰).
+
+## 7. 폴더 구조
+
+```
+start_robot_web.bat     정리 화면 실행
+start_teach_tool.bat    품목 추가 도구 실행
+dev/
+├── app/                웹 서버(server.py: 정리, teach.py: 품목 추가)와 화면
+├── scripts/            녹화(record.py), 자동 실행(run_auto.py), 학습·분석 스크립트
+├── configs/robot/      포트·카메라, 저장 자세(poses.json), 구도 기준, 접근 자세 식
+├── configs/training/   서버 학습 설정
+├── datasets/           YOLO 데이터셋 라벨 (이미지는 미포함)
+├── models/             YOLO 가중치 (미포함)
+└── outputs/            녹화 데이터, ACT 체크포인트, 실행 기록 (미포함)
+doc/
+├── AI융합교육원_제출자료/  최종보고서, 활동보고서
+├── 03_PI발표/          PI 발표 자료와 대본
+├── 01_기획/ 02_중간보고/   기획서, 중간보고서
+├── 기록/               회차별 진행(progress.md), 실험 기록(실험기록.md)과 원본 결과
+├── 가이드/             UI 개발, 라벨링, 학습, 품목 추가 가이드
+└── images/             문서용 사진과 그림
 ```
 
-## 학습 (모방학습 / 강화학습 공용)
+## 8. 팀
 
-GPU 서버(A4000)에서:
-
-```bash
-lerobot-train --config_path=dev/configs/training/<config>.yaml
-```
+- 김태익(팀장): 로봇 구동, 시연 수집, 학습, 측정, 시스템 통합
+- 정의찬, 지동현: 사용자 웹 화면, 하이퍼파라미터 조정
+- 멘토: (주)파운드리머 김재석 이사

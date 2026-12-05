@@ -1,0 +1,13 @@
+train: ../train/images
+val: ../valid/images
+test: ../test/images
+
+nc: 10
+names: ['bottle', 'eraser', 'paper', 'pen', 'stapler', 'stepL', 'stepM', 'stepS', 'tape', 'vinyl']
+
+roboflow:
+  workspace: new-workspace-ztyow
+  project: desk-robot-njpno
+  version: 5
+  license: Private
+  url: https://app.roboflow.com/new-workspace-ztyow/desk-robot-njpno/5
